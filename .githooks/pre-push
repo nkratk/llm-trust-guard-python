@@ -14,6 +14,23 @@ ROOT="$(git rev-parse --show-toplevel)"
 # offline push isn't blocked by this alone.
 git fetch origin --tags --quiet --force 2>/dev/null || true
 
+# git delivers the ref updates being pushed on stdin, and it can only be read
+# once. Two consumers need it — the identity range scan and git-lfs — so capture
+# it to a file and feed both from there. verify.sh still gets /dev/null; it has
+# no business reading the ref list.
+REFS="$(mktemp -t prepush-refs)"
+trap 'rm -f "$REFS"' EXIT
+cat > "$REFS"
+
+# Identity first: it is instant, and it is the only check that inspects the
+# commits actually about to be published rather than the local environment.
+# "$1" is the remote name, "$2" the remote URL, both supplied by git.
+echo "[pre-push] publishing identity (scanning pushed commits)…"
+if ! bash "$ROOT/scripts/check-identity.sh" --push-range "${1:-origin}" "${2:-}" < "$REFS"; then
+  echo "[pre-push] ❌ identity gate failed — push aborted."
+  exit 1
+fi
+
 echo "[pre-push] running verification (see VERIFICATION.md)…"
 if ! bash "$ROOT/scripts/verify.sh" </dev/null; then
   echo "[pre-push] ❌ verification failed — push aborted."
@@ -21,5 +38,5 @@ if ! bash "$ROOT/scripts/verify.sh" </dev/null; then
 fi
 
 if command -v git-lfs >/dev/null 2>&1; then
-  git lfs pre-push "$@"
+  git lfs pre-push "$@" < "$REFS"
 fi

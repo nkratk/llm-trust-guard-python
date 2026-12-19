@@ -1,0 +1,12 @@
+# Canonical identity for history that predates the identity gate.
+#
+# Three spellings of one name exist in published commits, all on the same email,
+# because user.name was never explicitly set and git derived it from the OS
+# account. .mailmap unifies them for shortlog, blame and log without rewriting
+# any commit — a rewrite would need a force-push and would invalidate the commit
+# provenance the published benchmark numbers are anchored to.
+#
+# The commits themselves are tolerated via GRANDFATHERED_IDENTITIES in
+# .githooks/identity.conf, bounded to dates before GATE_EPOCH.
+
+Nandakishore Leburu <nkleburu@gmail.com> <nkleburu@gmail.com>

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#
+# Versioned pre-commit hook. Active via core.hooksPath=.githooks
+# (set by scripts/install-hooks.sh).
+#
+# Deliberately fast and static — this runs on every commit, so anything that
+# builds, installs, or executes the corpus belongs in pre-push (verify.sh), not
+# here. A commit hook that takes a minute gets bypassed with --no-verify, and a
+# gate that is routinely bypassed is not a gate.
+#
+# Identity is checked here rather than only at push time because fixing it after
+# the fact means rewriting history; refusing the commit costs one config command.
+set -uo pipefail
+ROOT="$(git rev-parse --show-toplevel)"
+
+echo "[pre-commit] publishing identity…"
+if ! bash "$ROOT/scripts/check-identity.sh" --pre-commit; then
+  echo "[pre-commit] ❌ identity gate failed — commit aborted."
+  exit 1
+fi
+
+exit 0
