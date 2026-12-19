@@ -1,43 +1,43 @@
 {
-  "note": "Freshness manifest for the verification pipeline (G10). 'checkedAt' is when a human/LLM last validated the topic against the current state of the field; the gate fails once any checkedAt or lastFullScan is older than ttlDays, forcing a re-scan before more pushes. Judging relevance of NEW research is human/LLM work surfaced by the weekly freshness workflow — not decided by a script. Keep RESEARCH_LOG.md (append-only) as the audit trail.",
+  "note": "Freshness manifest for the verification pipeline (G10). 'checkedAt' is when a human/LLM last validated the topic against the current state of the field; the gate fails once any checkedAt or lastFullScan is older than ttlDays, forcing a re-scan before more pushes. Judging relevance of NEW research is human/LLM work surfaced by the weekly freshness workflow \u2014 not decided by a script. Keep RESEARCH_LOG.md (append-only) as the audit trail.",
   "ttlDays": 180,
-  "lastFullScan": "2026-06-09",
+  "lastFullScan": "2026-12-19",
   "tracked": [
     {
       "topic": "OWASP Top 10 for LLM Applications",
-      "pinnedVersion": "2025",
-      "source": "https://genai.owasp.org/llm-top-10/",
-      "checkedAt": "2026-06-08"
+      "pinnedVersion": "2026",
+      "source": "https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/tree/main/2026/final",
+      "checkedAt": "2026-12-19"
     },
     {
       "topic": "OWASP Top 10 for Agentic Applications",
       "pinnedVersion": "2026",
       "source": "https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/",
-      "checkedAt": "2026-06-08"
+      "checkedAt": "2026-12-19"
     },
     {
       "topic": "Prompt-injection / agentic benchmarks",
-      "pinnedVersion": "AgentDojo (NeurIPS'24) + InjecAgent",
-      "source": "https://openreview.net/forum?id=m1YYAQjO3w",
-      "checkedAt": "2026-06-08"
+      "pinnedVersion": "AgentDojo (saturated) + AgentDyn (2602.03117) + AutoDojo (2606.15057)",
+      "source": "https://arxiv.org/html/2606.15057",
+      "checkedAt": "2026-12-19"
     },
     {
       "topic": "MCP sampling attacks",
-      "pinnedVersion": "Unit42 + Blueinfy, Feb 2026 / ChatInject",
-      "source": "https://arxiv.org/pdf/2509.22830",
-      "checkedAt": "2026-06-08"
+      "pinnedVersion": "Unit42 sampling injection + MCPTox (2508.14925)",
+      "source": "https://arxiv.org/pdf/2508.14925",
+      "checkedAt": "2026-12-19"
     },
     {
       "topic": "Alignment-aware detection / FP reduction",
-      "pinnedVersion": "AlignSentinel (arXiv 2602.13597)",
-      "source": "https://arxiv.org/pdf/2602.13597",
-      "checkedAt": "2026-06-08"
+      "pinnedVersion": "AlignSentinel v2 (arXiv 2602.13597v2)",
+      "source": "https://arxiv.org/html/2602.13597v2",
+      "checkedAt": "2026-12-19"
     },
     {
       "topic": "Code static-analysis tooling (AST parsers)",
-      "pinnedVersion": "Python stdlib ast; JS: acorn / oxc (pluggable adapter, deferred)",
-      "source": "https://oxc.rs/docs/learn/architecture/parser",
-      "checkedAt": "2026-06-09"
+      "pinnedVersion": "Python stdlib ast; JS: acorn / oxc now production-ready (pluggable adapter, deferred)",
+      "source": "https://github.com/oxc-project/oxc",
+      "checkedAt": "2026-12-19"
     }
   ]
 }

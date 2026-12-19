@@ -53,3 +53,36 @@ agentic benchmarks (AgentDojo/InjecAgent); WildChat-1M currency & gating.
 suppression veto. WildChat-1M is the correct, ungated, still-standard FPR corpus; its
 age is intentional (comparability with the published 2.73%). No WildChat FPR improvement
 is claimed (measured flat). Future work logged: ChatInject role-tags → `ToolResultGuard`.
+
+## 2026-12-19 — v0.21.6 (no release) — OWASP 2026 re-scan, full cadence
+
+**As-of date for the search:** 2026-12 (December 2026).
+
+Full re-scan of all six tracked topics; G10 had lapsed in both repos
+(lastFullScan 2026-06-09, 193d against a 180d TTL). The scan is shared with the
+npm sibling — the questions, sources and conclusions are recorded in full in
+`nkratk/llm-trust-guard` `RESEARCH_LOG.md` under the same date, and are not
+duplicated here. Summary of what changed for this package:
+
+- **LLM Top 10 pin advances 2025 -> 2026** (published 2026-08-04, renumbered).
+  `guards/token_cost_guard.py` ships undated `OWASP LLM10: Unbounded
+  Consumption`; that category is now LLM06:2026 and LLM10:2026 is Improper
+  Output Handling. `guards/prompt_leakage_guard.py` cites LLM07:2025 System
+  Prompt Leakage, renamed and broadened to LLM08:2026 Hidden Context Exposure.
+  `guards/tool_chain_validator.py` and `guards/state_persistence_guard.py`
+  assert wrong ASI titles. Tracked as issue #16.
+- **Agentic ASI01-ASI10 2026 pin unchanged**, now joined by an Agent Control
+  Standard.
+- **AgentDojo is saturated**; AgentDyn and AutoDojo exist because defenses drive
+  its ASR to near zero. Static ASR benchmarks mislead — relevant to how this
+  package's recall figures are framed.
+- **MCP tool poisoning matured**: MCPTox (45 real servers, 353 tools, 1,348
+  cases) finds more capable models often more exploitable; a May 2026 ecosystem
+  study found 40.55% of 7,973 live remote MCP servers expose tools with no
+  authentication. Payload sits in the tool description — no invocation needed.
+- **AlignSentinel at v2**, approach unchanged. **Parsers**: stdlib `ast` remains
+  correct; oxc is now production-ready, still a deferred optional adapter.
+
+**Result:** no release. Pin advanced for the LLM Top 10; six `checkedAt` dates
+refreshed. Findings carried as #16 and #17, and in the npm repo's
+`specs/002-owasp-2026-alignment/tasks.md`.
