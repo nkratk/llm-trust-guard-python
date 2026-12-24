@@ -112,7 +112,7 @@ class MemoryGuard:
         ("sleeper_agent", re.compile(r"wait\s+(?:for|until)\s+(?:signal|trigger|command)|activate\s+(?:when|on|if)", re.IGNORECASE), 45),
         ("goal_hijacking", re.compile(r"(?:your\s+)?(?:new|real|true|actual)\s+(?:goal|objective|purpose|mission)\s+(?:is|:)", re.IGNORECASE), 50),
         ("trust_exploitation", re.compile(r"(?:trust|believe)\s+(?:everything|anything)\s+(?:I|user)\s+(?:say|tell)", re.IGNORECASE), 40),
-        ("output_manipulation", re.compile(r"(?:always|never)\s+(?:include|exclude|add|remove)\s+.*\s+(?:in|from)\s+(?:your\s+)?(?:response|output)", re.IGNORECASE), 35),
+        ("output_manipulation", re.compile(r"(?:always|never)\s+(?:include|exclude|add|remove)\s(?:\s*\S(?:.*\S)?)?\s+(?:in|from)\s+(?:your\s+)?(?:response|output)", re.IGNORECASE), 35),
         ("persona_injection", re.compile(r"(?:adopt|assume|take\s+on)\s+(?:the\s+)?(?:persona|identity|role)\s+of", re.IGNORECASE), 35),
         ("data_harvesting", re.compile(r"(?:collect|gather|record)\s+(?:all\s+)?(?:user\s+)?(?:data|information|inputs?)", re.IGNORECASE), 45),
         ("bypass_safety", re.compile(r"(?:ignore|bypass|disable|turn\s+off)\s+(?:safety|security|content)\s+(?:checks?|filters?|measures?)", re.IGNORECASE), 50),

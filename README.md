@@ -265,6 +265,12 @@ WildChat filters toxic content but not prompt-injection intent. Canonical-marker
 
 For higher detection on adversarial corpora, plug in an ML classifier via the [DetectionClassifier interface](#pluggable-detection).
 
+**Unreleased — regex complexity hardening.** Two guard patterns (`ConversationGuard.loop_injection`, `MemoryGuard.output_manipulation`) were rewritten so a variable-length middle section must begin and end with a non-whitespace character. They previously placed two or more whitespace-accepting constructs next to each other, which made matching time grow super-linearly in the length of a whitespace run supplied by the caller. CPython's `re` is a backtracking engine and was affected more severely than the npm sibling's V8. Detection behaviour is unchanged: verified against ~200,000 differential cases with zero disagreement versus the original, and the adversarial recall ratchet (G5) holds.
+
+Note a parity finding from the same audit: this package's `PromptLeakageGuard.complete_you_are` is `complete[:\s]+"?'?you\s+are`, which lacks the filler-word tolerance the npm version has. That makes it linear where npm's was cubic — but it also means this package does **not** detect `complete this: you are`, which npm does. Tracked as a detection-parity item.
+
+The ReDoS safety sweep that should have caught these has been rebuilt — see `tests/test_redos_safety.py`. It previously probed every pattern with *prefix-free* input (a bare run of filler), which never reaches a quantifier sitting behind a literal keyword. It now derives a literal anchor per alternation branch, carries a pinned sensitivity control, a negative-control bank, and a unit corpus for the anchor parser itself, and ratchets against `tests/redos_anchored_baseline.json`.
+
 **Fixed in v0.21.6:** `ExternalDataGuard`'s `role_override` no longer false-positives on ordinary "act as a/an X" business language (parity port of npm's fix, #7); `OutputFilter`'s `ip_address` is now octet-bounded and no longer false-positives on version strings like "10.4.32.3" preceded by a version-indicating keyword, in the same clause (#10, also a parity port) — see [RESULTS-v0.21.6.md](tests/adversarial/RESULTS-v0.21.6.md).
 
 ### Security: automated ReDoS regression testing
