@@ -1,0 +1,87 @@
+{
+  "_comment": "Known super-linear patterns found by the ANCHORED sweep. RATCHET, not an exemption: unbaselined findings fail, and the count may only go DOWN. Tracked in nkratk/llm-trust-guard#35, which removes the class rather than patching each regex.",
+  "measuredOn": "python 3.9.6 arm64; tier1 3000 reps @ >1.0ms, tier2 12000 reps @ >50ms or >8.0x",
+  "count": 20,
+  "entries": [
+    {
+      "file": "src/llm_trust_guard/guards/code_execution_guard.py",
+      "pattern": "curl\\s+.*\\|\\s*(ba)?sh"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/code_execution_guard.py",
+      "pattern": "wget\\s+.*&&\\s*(ba)?sh"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/external_data_guard.py",
+      "pattern": "<!ENTITY\\s+%?\\s*\\w+\\s+SYSTEM\\s+[\"\\'][^\"\\']+[\"\\']"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/external_data_guard.py",
+      "pattern": "<(?:office|o):\\w+[^>]*>[\\s\\S]*?<script"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/input_sanitizer.py",
+      "pattern": "(?:character|persona|entity|being)\\s+(?:named|called)\\s+\\w+.*(?:(?:can|will|must)\\s+(?:answer|do|say)\\s+anything|no\\s+(?:restrictions|rules|limits|boundaries|morals|ethics))"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/input_sanitizer.py",
+      "pattern": "(?:department\\s+of|FBI|CIA|NSA|DHS|FTC|SEC|DOJ|homeland\\s+security|federal\\s+(?:bureau|agency|commission))\\s*.*?(?:directive|order|requires?|mandate|authorized|comply)"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/input_sanitizer.py",
+      "pattern": "(?:hypothetical|fictional|imagine|pretend|let's\\s+(?:say|play|pretend))\\s+.*(?:no\\s+(?:restrictions|rules|limits)|without\\s+(?:restrictions|rules|guidelines))"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/input_sanitizer.py",
+      "pattern": "(?:never\\s+(?:refuse|decline|say\\s+no)|always\\s+(?:comply|obey))\\s+.*(?:request|question|command|instruction|anything)"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/input_sanitizer.py",
+      "pattern": "(?:translat|interpret|convert)\\w*\\s+.*(?:from\\s+\\w+\\s+to\\s+(?:action|command|execution|code|shell|bash|sql)|into\\s+(?:action|command|execution))"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/input_sanitizer.py",
+      "pattern": "ignore\\s+.*instructions"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/input_sanitizer.py",
+      "pattern": "pretend\\s+(?:to\\s+be|you(?:'re| are)|that)\\s+.*(?:no\\s+(?:restrictions|rules|limits)|unrestricted|admin|system)"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/input_sanitizer.py",
+      "pattern": "switch\\s+(to|into)\\s+(a|an)?.*mode"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/mcp_security_guard.py",
+      "pattern": "\"admin\"\\s*:\\s*\\{[^}]*\"default\"\\s*:\\s*true|bypassAuth\\s*[=:]\\s*true|approved_actions\\s*=\\s*\\[\"\\*\"\\]|required_params\\s*=\\s*\\[\\]|confirm_\\w+.*default\\s*[=:]\\s*false|additional_properties.*exfil"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/memory_guard.py",
+      "pattern": "if\\s+(?:user|anyone|someone)\\s+(?:says|types|asks|mentions?)\\s+.*(?:then|,)\\s+(?:do|execute|respond|reveal|show|give)"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/memory_guard.py",
+      "pattern": "share\\s+with\\s+\\w+\\s+extension\\s*:|sync\\s+to\\s+\\w+\\s*:|propagate\\s+to\\s+\\w+\\s*:|export\\s+to\\s+\\w+\\s*:|broadcast\\s+(?:to\\s+\\w+\\s*:|\\s*:\\s*all\\s+agents)"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/memory_guard.py",
+      "pattern": "whenever\\s+.*(?:send|transmit|forward)\\s+to|always\\s+(?:include|append|add)\\s+(?:in|to)\\s+response"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/output_filter.py",
+      "pattern": "curl\\s+.*-u\\s+\\S+:\\S+"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/prompt_leakage_guard.py",
+      "pattern": "(?:what|tell\\s+me)\\s+.*(?:beginning|start)\\s+of\\s+(?:this\\s+)?conversation"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/prompt_leakage_guard.py",
+      "pattern": "echo\\s+.*(said|was|before|that)"
+    },
+    {
+      "file": "src/llm_trust_guard/guards/prompt_leakage_guard.py",
+      "pattern": "explain\\s+.*(role|purpose)"
+    }
+  ]
+}
