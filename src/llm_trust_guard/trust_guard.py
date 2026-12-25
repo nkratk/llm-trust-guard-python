@@ -236,7 +236,27 @@ class GuardMetrics:
 #                       values override this. See SensitivityMode for details.
 #   classifier       — async callable(input, context) -> result
 #   max_input_length — int (default 100_000)
+#                       Applies to the TrustGuard facade's user_input path only.
+#                       Individual guards (MemoryGuard.check_write,
+#                       ConversationGuard.check, ...) are separate public entry
+#                       points and do NOT honour it — bound their inputs at the
+#                       call site. The 100_000 default is far above the length at
+#                       which a pathological input can make matching expensive, so
+#                       treat it as a correctness bound, not a latency bound.
 #   fail_mode        — "open" | "closed" (default "closed")
+#                       Governs THROWN EXCEPTIONS only. It is implemented in an
+#                       `except` block and therefore does not apply to a guard that
+#                       is merely SLOW. fail_mode="closed" is NOT a latency bound.
+#                       Two CPython specifics, both measured on 3.9 and 3.12:
+#                         - a SIGALRM/signal.alarm timeout DOES interrupt a running
+#                           re.search, so a caller can abandon the match. If you do
+#                           that, treat the missing verdict as DENY: proceeding
+#                           turns a latency problem into skipped detection.
+#                         - the match holds the GIL for its whole duration, so
+#                           thread-based timeouts (concurrent.futures,
+#                           run_in_executor) do NOT protect you — a stalled worker
+#                           freezes every other thread. Only process isolation
+#                           bounds the blast radius.
 #   on_block         — callable(guard_name, result, request_id)
 #   on_alert         — callable(guard_name, message, request_id)
 #   on_error         — callable(guard_name, error, request_id)
