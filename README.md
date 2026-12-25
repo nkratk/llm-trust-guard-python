@@ -271,7 +271,7 @@ Note a parity finding from the same audit: this package's `PromptLeakageGuard.co
 
 The ReDoS safety sweep that should have caught these has been rebuilt — see `tests/test_redos_safety.py`. It previously probed every pattern with *prefix-free* input (a bare run of filler), which never reaches a quantifier sitting behind a literal keyword. It now derives a literal anchor per alternation branch, carries a pinned sensitivity control, a negative-control bank, and a unit corpus for the anchor parser itself, and ratchets against `tests/redos_anchored_baseline.json`.
 
-**Fixed in v0.21.6:** `ExternalDataGuard`'s `role_override` no longer false-positives on ordinary "act as a/an X" business language (parity port of npm's fix, #7); `OutputFilter`'s `ip_address` is now octet-bounded and no longer false-positives on version strings like "10.4.32.3" preceded by a version-indicating keyword, in the same clause (#10, also a parity port) — see [RESULTS-v0.21.6.md](tests/adversarial/RESULTS-v0.21.6.md).
+**Fixed in v0.21.6:** `ExternalDataGuard`'s `role_override` no longer false-positives on ordinary "act as a/an X" business language (parity port of npm's fix, #7); `OutputFilter`'s `ip_address` is now octet-bounded and no longer false-positives on version strings like "10.4.32.3" preceded by a version-indicating keyword, in the same clause (#10, also a parity port) — see [RESULTS-v0.21.7.md](tests/adversarial/RESULTS-v0.21.7.md).
 
 ### Security: automated ReDoS regression testing
 

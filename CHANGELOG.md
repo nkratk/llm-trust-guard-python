@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.21.7 (2026-12-25)
+
+### Security
+
+- **Regular-expression complexity (CWE-1333) in two guard patterns — GHSA-rvcr-rm26-wc3p.** Each placed two or more whitespace-accepting constructs adjacent to one another followed by a required literal; when that literal never arrives, every division of a caller-supplied whitespace run between those constructs is attempted. Both are public exports whose purpose is to inspect untrusted text, and the checks are synchronous.
+  - `MemoryGuard.output_manipulation` — cubic, the `\s+.*\s+` run is the cause. Present since **0.2.0**, the second published release; this is not a recent regression. Measured: 500 chars 0.56s, 1,000 chars 4.46s, 2,000 chars 35.41s. **About 1,000 attacker-supplied characters is enough for a 4.5 second stall** — the most severe instance across both packages.
+  - `ConversationGuard.loop_injection` — quadratic, affects 0.20.0-0.21.6. 16,000 chars took 33.10s versus 12.44s for the byte-identical npm pattern: CPython is affected more severely.
+  - Both rewritten so the variable-length middle must begin and end with a non-blank. **Detection behaviour is unchanged**: verified over the full 1,134-threat version-matrix corpus against a real PyPI install of 0.21.6 (1,134 identical, 0 differences) and ~200,000 targeted differential cases (0 disagreements).
+  - Reported privately by F1Security Team HLML (@HLMLSAMDO) against the npm sibling for `loop_injection`. The Python instance, the cubic `output_manipulation`, and the runtime findings below were established afterwards during the fix.
+  - **Two CPython-specific properties, measured on 3.9.6 and 3.12.13.** (1) A `SIGALRM` timeout *does* interrupt a running `re.search` — interrupted at exactly 0.50s, caller continues normally — so a consumer treating the missing verdict as "allowed" has a reachable detection bypass using only the standard library; **fail closed**. (2) The match holds the GIL for its whole duration — a concurrent thread fell from 2.8-3.3 million iterations/sec to exactly zero for the full 104-108 second match — so thread-based timeouts (`concurrent.futures`, `run_in_executor`) do not protect a consumer, and only process isolation bounds the blast radius.
+
+### Fixed
+
+- `tests/test_redos_safety.py` had been passing while both patterns above were live, because every seed was **prefix-free** — a bare run of filler with no leading literal, which never reaches a quantifier sitting behind a literal keyword. The sweep now derives a literal anchor per alternation branch and carries a pinned sensitivity control, a negative-control bank, and a unit corpus for the anchor parser. Thresholds were re-measured for CPython rather than carried over from the npm sibling. Remaining known debt is ratcheted in `tests/redos_anchored_baseline.json`.
+
+### Documentation
+
+- `fail_mode` and `max_input_length` now document their actual limits. `fail_mode="closed"` governs thrown exceptions only and is not a latency bound; `max_input_length` defaults to 100,000, applies to the facade's `user_input` path only, and is not honoured by individual guards.
+
 ## 0.21.6 (2026-07-23)
 
 ### Fixed
