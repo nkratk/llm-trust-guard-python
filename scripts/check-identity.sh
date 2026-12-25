@@ -31,6 +31,22 @@ MODE="${1:-}"
 CONF=".githooks/identity.conf"
 FAIL=0
 
+# CI has no git identity configured and cannot author commits, so the
+# environment checks below have nothing to attribute and fail vacuously. This
+# gate's enforcement points are pre-commit and pre-push on a developer machine;
+# the server-side equivalent is a CI job that scans the author/committer fields
+# of pushed commits (tracked as T033), which is a different check from this one.
+#
+# Found the hard way: adding G14 to verify.sh broke CI on both repos, because
+# verify.sh is the CI verification gate too.
+if [ -n "${CI:-}" ] && [ -z "$(git config --get user.name || true)" ]; then
+  echo "  · CI detected with no configured git identity — skipping."
+  echo "    This gate enforces at pre-commit/pre-push on a developer machine."
+  echo "    Server-side author verification is tracked separately (T033)."
+  exit 0
+fi
+
+
 err()  { printf '  ✗ %s\n' "$*"; FAIL=1; }
 ok()   { printf '  ✓ %s\n' "$*"; }
 note() { printf '  · %s\n' "$*"; }

@@ -598,14 +598,18 @@ def test_no_pattern_shows_quadratic_or_worse_scaling_on_anchor_prefixed_input():
         + "\n\nFull detail:\n" + "\n".join(violations)
     )
 
-    # Shrinking the debt must shrink the baseline, or the ratchet stops
-    # ratcheting and a regression can refill the slack unnoticed.
+    # A baselined pattern that is NO LONGER flagged is never a regression — it is
+    # either fixed (good) or not super-linear on this particular interpreter. So
+    # this direction WARNS rather than failing. The npm sibling learned this the
+    # hard way: a baseline captured on one engine reports "no longer flagged" on
+    # another and reddens CI for an engine difference. Tightening the ratchet
+    # stays a deliberate act (REDOS_WRITE_BASELINE=1).
     no_longer = sorted(known - flagged_keys)
-    assert not no_longer, (
-        f"{len(no_longer)} baselined pattern(s) are no longer flagged — good. "
-        "Remove them from tests/redos_anchored_baseline.json and lower \"count\":\n"
-        + "\n".join(no_longer)
-    )
+    if no_longer:
+        print(f"  [redos-sweep] {len(no_longer)} baselined pattern(s) not flagged on this "
+              f"interpreter (fixed, or not super-linear here):")
+        for k in no_longer:
+            print(f"    {k}")
 
 
 # ─── Unit corpus for the anchor parser ───────────────────────────────────────
