@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.21.7 (2026-12-25)
+## 0.21.8 (2026-12-25)
+
+### Fixed
+
+- **Republish of the 0.21.7 security fix, which never reached PyPI.** 0.21.7 was tagged and released but its publish workflow failed; the shipped content of this release is identical, so the GHSA-rvcr-rm26-wc3p fix and its evidence package apply unchanged. The gate failed because G14 read local git config in an environment that has none, and because the anchored ReDoS sweep's ratio branch reused a noise floor calibrated for a different probe size. Both found by CI, not local verification. See [RESULTS-v0.21.8.md](tests/adversarial/RESULTS-v0.21.8.md).
+
+## 0.21.7 (2026-12-25) — NOT PUBLISHED (pipeline failure; superseded by 0.21.8, identical content)
 
 ### Security
 
