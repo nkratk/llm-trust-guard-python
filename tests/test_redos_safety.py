@@ -544,7 +544,7 @@ def test_no_pattern_shows_quadratic_or_worse_scaling_on_anchor_prefixed_input():
                             f"{small_ms:.1f}ms@{ANCHOR_SMALL_REPS}, ratio {ratio:.1f}x)"
                         )
                         flagged_keys.add(key)
-                    elif small_ms >= MIN_SMALL_MS and ratio > ANCHOR_RATIO_THRESHOLD:
+                    elif small_ms >= ANCHOR_SUSPICION_MS and ratio > ANCHOR_RATIO_THRESHOLD:
                         violations.append(
                             f"{where} :: {small_ms:.1f}ms@{ANCHOR_SMALL_REPS} -> {large_ms:.1f}ms@{ANCHOR_LARGE_REPS} "
                             f"(ratio {ratio:.1f}x for a 4x size step — super-linear)"
