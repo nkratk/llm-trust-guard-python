@@ -39,10 +39,16 @@ FAIL=0
 #
 # Found the hard way: adding G14 to verify.sh broke CI on both repos, because
 # verify.sh is the CI verification gate too.
-if [ -n "${CI:-}" ] && [ -z "$(git config --get user.name || true)" ]; then
-  echo "  · CI detected with no configured git identity — skipping."
-  echo "    This gate enforces at pre-commit/pre-push on a developer machine."
-  echo "    Server-side author verification is tracked separately (T033)."
+# Keyed on CI ALONE, deliberately. An earlier version also required that no git
+# identity be configured — which meant a developer machine with a MISCONFIGURED
+# or missing identity would silently take the skip path and pass the gate. That
+# is precisely the failure this gate exists to catch, so the condition that
+# looked like extra safety was the hole.
+if [ -n "${CI:-}" ]; then
+  echo "  · CI detected — skipping the environment checks."
+  echo "    A runner has no identity to attribute and cannot author commits."
+  echo "    This gate enforces at pre-commit/pre-push on a developer machine;"
+  echo "    server-side author verification is tracked separately (T033)."
   exit 0
 fi
 

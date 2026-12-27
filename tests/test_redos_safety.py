@@ -282,6 +282,12 @@ ANCHOR_LARGE_REPS = ANCHOR_SMALL_REPS * 4
 ANCHOR_SUSPICION_MS = 1.0
 # The canary probes DELIBERATELY VULNERABLE regexes and must not use the sweep's
 # sizes: a cubic pattern at 12,000 reps runs for minutes and stalls the suite.
+# Baselines are keyed per interpreter. CPython minor versions do not flag an
+# identical set, and an interpreter-agnostic baseline reports "no longer flagged"
+# on whichever one differs from the machine that generated it. Keying by
+# interpreter makes that signal accurate, so the shrink check can be a hard
+# failure without false positives.
+ENGINE_KEY = f"py{platform.python_version_tuple()[0]}.{platform.python_version_tuple()[1]}"
 CANARY_SMALL_REPS = 500
 CANARY_LARGE_REPS = CANARY_SMALL_REPS * 4
 # Absolute floor, and why a ratio alone is not enough. A first version skipped
@@ -567,9 +573,22 @@ def test_no_pattern_shows_quadratic_or_worse_scaling_on_anchor_prefixed_input():
     # The test writes the exact keys it compares, so the file cannot drift from
     # the comparison the way a hand-scraped one did.
     if os.environ.get("REDOS_WRITE_BASELINE"):
+        # Merge rather than overwrite: an entry flagged only on another
+        # interpreter must survive a regeneration here, or regenerating silently
+        # deletes that interpreter's debt and its next CI run fails.
+        prior = {}
+        if os.path.exists(baseline_path):
+            with open(baseline_path) as fh:
+                for e in json.load(fh).get("entries", []):
+                    prior[f"{e['file']} :: {e['pattern']}"] = [
+                        x for x in e.get("engines", []) if x != ENGINE_KEY
+                    ]
+        for k in flagged_keys:
+            prior.setdefault(k, [])
+            prior[k] = sorted(set(prior[k] + [ENGINE_KEY]))
         entries = [
-            {"file": k.split(" :: ", 1)[0], "pattern": k.split(" :: ", 1)[1]}
-            for k in sorted(flagged_keys)
+            {"file": k.split(" :: ", 1)[0], "pattern": k.split(" :: ", 1)[1], "engines": v}
+            for k, v in sorted(prior.items()) if v
         ]
         with open(baseline_path, "w") as fh:
             json.dump({
@@ -589,6 +608,13 @@ def test_no_pattern_shows_quadratic_or_worse_scaling_on_anchor_prefixed_input():
     with open(baseline_path) as fh:
         baseline = json.load(fh)
     known = {f"{e['file']} :: {e['pattern']}" for e in baseline["entries"]}
+    # "Known here" means recorded as flagged on THIS interpreter. A pattern
+    # baselined only on another is not expected to flag, and its absence is not
+    # a regression.
+    known_here = {
+        f"{e['file']} :: {e['pattern']}" for e in baseline["entries"]
+        if not e.get("engines") or ENGINE_KEY in e.get("engines", [])
+    }
 
     unknown = sorted(flagged_keys - known)
     assert not unknown, (
@@ -604,12 +630,19 @@ def test_no_pattern_shows_quadratic_or_worse_scaling_on_anchor_prefixed_input():
     # hard way: a baseline captured on one engine reports "no longer flagged" on
     # another and reddens CI for an engine difference. Tightening the ratchet
     # stays a deliberate act (REDOS_WRITE_BASELINE=1).
-    no_longer = sorted(known - flagged_keys)
-    if no_longer:
-        print(f"  [redos-sweep] {len(no_longer)} baselined pattern(s) not flagged on this "
-              f"interpreter (fixed, or not super-linear here):")
-        for k in no_longer:
-            print(f"    {k}")
+    # Hard failure again. It was a warning while the baseline was
+    # interpreter-agnostic and produced false positives on any interpreter that
+    # differed from the one that generated it. Per-interpreter keying makes it
+    # accurate: a pattern recorded for THIS interpreter that no longer flags has
+    # genuinely changed, and the ratchet must be tightened deliberately.
+    no_longer = sorted(known_here - flagged_keys)
+    assert not no_longer, (
+        f"{len(no_longer)} pattern(s) baselined for {ENGINE_KEY} are no longer flagged — "
+        "good news, but the ratchet must be tightened or the slack can be refilled "
+        "unnoticed. Regenerate with:\n"
+        "    REDOS_WRITE_BASELINE=1 python3 -m pytest tests/test_redos_safety.py\n"
+        + "\n".join(no_longer)
+    )
 
 
 # ─── Unit corpus for the anchor parser ───────────────────────────────────────

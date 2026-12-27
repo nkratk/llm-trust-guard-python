@@ -19,4 +19,10 @@ if ! bash "$ROOT/scripts/check-identity.sh" --pre-commit; then
   exit 1
 fi
 
+echo "[pre-commit] shipped documentation…"
+if ! bash "$ROOT/scripts/check-shipped-docs.sh"; then
+  echo "[pre-commit] ❌ shipped-docs gate failed — commit aborted."
+  exit 1
+fi
+
 exit 0

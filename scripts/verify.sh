@@ -108,6 +108,11 @@ gate "G8 results doc present" bash -c '
   f="tests/adversarial/RESULTS-v$pv.md"
   echo "  expecting $f"; test -f "$f"'
 
+# ── G15: shipped documentation — README.md is part of the published
+# distribution and PyPI renders it on the project page. 0.21.8 shipped a README
+# describing its own security fix as "Unreleased".
+gate "G15 shipped docs (README version claims)" bash scripts/check-shipped-docs.sh
+
 # ── G10: freshness — research re-check cadence not lapsed (date-only, no network).
 # The weekly freshness workflow does the active link/standards re-scan.
 gate "G10 freshness (re-check cadence)" "$PY" scripts/check-freshness.py
