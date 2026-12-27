@@ -8,11 +8,27 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
 
     strategy:
+      # Do NOT cancel siblings on first failure. When 3.9 broke, fail-fast
+      # cancelled every other version, so five months of CI showed one error and
+      # no information about whether 3.10-3.13 were fine. They were.
+      fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        os: [ubuntu-latest]
+        include:
+          # 3.9 is EOL (October 2025) and `ubuntu-latest` has rolled to 26.04,
+          # which no longer provides it — that drift silently red-lined this
+          # matrix from 2026-07 to 2026-12. pyproject still declares
+          # requires-python ">=3.9" and the classifiers advertise 3.9, so the
+          # package claims support and must keep testing it; dropping it from CI
+          # while advertising it would be an untested claim. Pinned to a runner
+          # image that still ships 3.9 until support is formally dropped in a
+          # deliberate minor release.
+          - python-version: "3.9"
+            os: ubuntu-22.04
 
     steps:
       - name: Checkout code
