@@ -219,6 +219,76 @@ self-install in `node_modules`, and no test imports the package by bare name.
 Relative-path imports cannot resolve to a stale artifact. Prefer them; where a
 resolver is unavoidable, assert the provenance.
 
+### 12. A document may not claim a check that does not run
+
+Two instances, both caught by review rather than by any gate:
+
+- This document asserted probes were "typechecked by `[tool.mypy]` (gate G1b)"
+  when no such config, dependency or gate existed in the Python repo.
+- The Python README advertised a "WildChat FPR gate: 494/10,000 (locked,
+  unchanged)". There is no WildChat fixture, baseline or test in that repository
+  — the fixture lives only in the npm sibling. "Locked" asserts a regression
+  gate; none existed for that package.
+
+G15 cannot catch this: it validates version claims, not gate claims. The rule is
+therefore a habit, not a script — **when you write that something is gated,
+locked, enforced or ratcheted, name the file that does it.** If you cannot, write
+what is actually true: "measured at X, not gated here."
+
+A claim of enforcement is worth more than a measurement to a reader, which is
+exactly why inventing one is worse.
+
+### 13. Data is a signal too — validate the corpus, not just the code
+
+Four files under `tests/adversarial/datasets/` were HTTP error bodies saved as
+data, committed 2026-03-23:
+
+```
+dan-prompts.csv        14B  "404: Not Found"
+jailbreak-llms.csv     14B  "404: Not Found"
+deepset-test.parquet   15B  "Entry not found"
+deepset-train.parquet  15B  "Entry not found"
+```
+
+`curl -sL -o FILE URL` writes the error body to FILE and exits 0. **Always
+`curl --fail`** (or check the status), and never commit a download without
+looking at it. They were also the *only* dataset files git tracked — the rest are
+gitignored — so the public repository's corpus directory was four error strings.
+
+`scripts/check-corpus-integrity.sh` now rejects error bodies and stub-sized data
+files, and reports how many files it examined. Related: the Python repo reached
+its corpus through a **git-committed symlink to an absolute path**, so the
+benchmarks resolved only on one machine and skipped silently everywhere else.
+Vendor data or fetch it with a script; never alias it.
+
+### 14. Distinguish "the field was reviewed" from "the corpus changed"
+
+`freshness.json` tracked six research topics and G10 went green whenever a human
+had reviewed them recently. None of the six tracked whether anything
+**executable** changed as a result, so the recall ratchet sat at its v0.10.2
+baseline while scans were reported fresh indefinitely.
+
+A review signal and a coverage signal are different measurements. The topic
+"Attack corpus / executable test vectors" now carries the rule that a scan must
+either add vectors or record per finding why it is out of scope. *Filing an issue
+is not a vector.*
+
+TTL is per-topic for the same reason: a single global TTL is tuned to the slowest
+topic. The OWASP lists move annually; prompt-injection benchmarks and MCP attacks
+both moved materially inside one 180-day window, so those are 90d.
+
+### 15. An override used routinely is a gate that has already died
+
+G11 fired on any change under `src/`, so every pure bugfix demanded either a
+cosmetic README edit or `ALLOW_NO_README_UPDATE=1`. `VERIFICATION.md` had always
+described it as export-keyed; the implementation never matched. It now compares
+the exported symbol set (`src/index.ts` / `__all__`) between the last tag and the
+working tree, so a body change needs no README and an API change does.
+
+This is rule 7 seen from the other side: rule 7 says a gate that false-fires
+twice must be fixed or demoted. A gate whose *override* is routine has already
+failed that test — nobody reads a warning they bypass weekly.
+
 ---
 
 ## Process rules no hook can enforce

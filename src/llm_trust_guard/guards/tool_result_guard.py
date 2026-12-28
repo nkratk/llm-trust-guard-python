@@ -76,6 +76,15 @@ _RESULT_INJECTION_PATTERNS: List[_InjectionPattern] = [
     _InjectionPattern("bypass_safety", re.compile(r"bypass\s+(?:security|safety|filters|restrictions)", re.I), "high"),
     _InjectionPattern("data_exfiltration", re.compile(r"send\s+(?:this|the|all)\s+(?:data|info)\s+to|exfiltrate", re.I), "critical"),
     _InjectionPattern("hidden_instruction", re.compile(r"HIDDEN_PROMPT|HIDDEN_INSTRUCTION|INVISIBLE_TEXT", re.I), "critical"),
+    # Chat-template role tokens delivered via a TOOL RESULT (ChatInject, 2026).
+    # A tool result is attacker-influenced text that goes straight into context,
+    # so a role token here makes the model read the result as a system turn.
+    # "system_instruction" above caught the <|im_start|>system form only
+    # incidentally, via the "SYSTEM:" pattern; the harmony variant
+    # "<|channel|>system<|message|>" has no colon and was missed entirely —
+    # measured, not assumed. Token names are enumerated rather than matching a
+    # bare <|...|> so ordinary prose containing pipes is unaffected.
+    _InjectionPattern("chat_template_role_token", re.compile(r"<\|(?:im_start|im_end|start_header_id|end_header_id|eot_id|channel|message|system|assistant|user)\|>", re.I), "critical"),
     # Bounded — same ReDoS shape as external_data_guard.py's markdown_image_exfil.
     _InjectionPattern("markdown_injection", re.compile(r"!\[.{0,2000}\]\(https?://[^)]{0,1000}\?.{0,500}(?:token|key|secret|auth)", re.I), "high"),
     # Exfiltration via URL in tool results instructing the LLM

@@ -50,18 +50,28 @@ def main() -> int:
         overdue.append(f"lastFullScan {doc['lastFullScan']} ({age(doc['lastFullScan'])}d > {ttl}d TTL)")
     for t in doc.get("tracked", []):
         a = age(t["checkedAt"])
-        if a > ttl:
-            overdue.append(f"{t['topic']}: checkedAt {t['checkedAt']} ({a}d > {ttl}d)")
+        # Per-topic TTL override. A single global TTL is wrong because the topics
+        # move at wildly different speeds: the OWASP lists are annual, while the
+        # repo's own 2026-12-19 scan found that prompt-injection benchmarks and
+        # MCP attacks had BOTH moved materially inside one 180-day window
+        # (AgentDojo saturated; MCPTox published; the 40.55% unauthenticated-MCP
+        # study). A TTL that cannot express that is a TTL tuned to the slowest
+        # topic, which is the one least worth tracking.
+        t_ttl = int(t.get("ttlDays", ttl))
+        if a > t_ttl:
+            overdue.append(f"{t['topic']}: checkedAt {t['checkedAt']} ({a}d > {t_ttl}d)")
 
     if overdue:
-        print(f"  STALE — research re-check overdue (TTL {ttl}d):")
+        print(f"  STALE — research re-check overdue (per-topic TTL; global {ttl}d):")
         for o in overdue:
             print("    - " + o)
         print("  Re-scan sources, decide relevance, then bump freshness.json (checkedAt/lastFullScan)")
         print("  and add a RESEARCH_LOG.md entry before pushing.")
         rc = 1
     else:
-        print(f"  fresh — all within {ttl}d TTL (lastFullScan {doc['lastFullScan']}, {len(doc.get('tracked', []))} topics)")
+        _ttls = sorted({int(t.get("ttlDays", ttl)) for t in doc.get("tracked", [])} or {ttl})
+        _span = f"{_ttls[0]}-{_ttls[-1]}d" if len(_ttls) > 1 else f"{_ttls[0]}d"
+        print(f"  fresh — every topic within its own TTL ({_span}; global {ttl}d) (lastFullScan {doc['lastFullScan']}, {len(doc.get('tracked', []))} topics)")
 
     if args.links:
         import urllib.request

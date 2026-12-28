@@ -1,5 +1,5 @@
 {
-  "note": "Freshness manifest for the verification pipeline (G10). 'checkedAt' is when a human/LLM last validated the topic against the current state of the field; the gate fails once any checkedAt or lastFullScan is older than ttlDays, forcing a re-scan before more pushes. Judging relevance of NEW research is human/LLM work surfaced by the weekly freshness workflow \u2014 not decided by a script. Keep RESEARCH_LOG.md (append-only) as the audit trail.",
+  "note": "Freshness manifest for the verification pipeline (G10). 'checkedAt' is when a human/LLM last validated the topic against the current state of the field; the gate fails once any checkedAt or lastFullScan is older than ttlDays, forcing a re-scan before more pushes. Judging relevance of NEW research is human/LLM work surfaced by the weekly freshness workflow — not decided by a script. Keep RESEARCH_LOG.md (append-only) as the audit trail. Per-topic 'ttlDays' overrides the global value; topics whose field moves faster than the OWASP annual cadence are set to 90d.",
   "ttlDays": 180,
   "lastFullScan": "2026-12-19",
   "tracked": [
@@ -19,13 +19,15 @@
       "topic": "Prompt-injection / agentic benchmarks",
       "pinnedVersion": "AgentDojo (saturated) + AgentDyn (2602.03117) + AutoDojo (2606.15057)",
       "source": "https://arxiv.org/html/2606.15057",
-      "checkedAt": "2026-12-19"
+      "checkedAt": "2026-12-19",
+      "ttlDays": 90
     },
     {
       "topic": "MCP sampling attacks",
       "pinnedVersion": "Unit42 sampling injection + MCPTox (2508.14925)",
       "source": "https://arxiv.org/pdf/2508.14925",
-      "checkedAt": "2026-12-19"
+      "checkedAt": "2026-12-19",
+      "ttlDays": 90
     },
     {
       "topic": "Alignment-aware detection / FP reduction",
@@ -38,6 +40,13 @@
       "pinnedVersion": "Python stdlib ast; JS: acorn / oxc now production-ready (pluggable adapter, deferred)",
       "source": "https://github.com/oxc-project/oxc",
       "checkedAt": "2026-12-19"
+    },
+    {
+      "topic": "Attack corpus / executable test vectors",
+      "checkedAt": "2026-12-19",
+      "ttlDays": 90,
+      "source": "tests/adversarial/datasets + the in-repo benchmark payloads",
+      "note": "THE SCAN-TO-CORPUS DISCONNECT. The other six topics track whether a human REVIEWED the field. None tracks whether anything executable changed as a result, so every scan can be 'fresh' while the gated corpus fossilizes. It did: the recall ratchet is still locked at v0.10.2 and the vendored corpora contain no 2026 content (verified 2026-12-28 — newest vendored upstream commit is Open-Prompt-Injection 2025-10-29, and 4 of 5 upstreams are at HEAD because those projects are dormant; refreshing them yields nothing). RULE FOR THIS TOPIC: a full scan must either add executable vectors to the in-repo benchmark or record, per finding, why it is out of scope for a pattern-matching library. 'Filed an issue' is not a vector. Status at 2026-12-19: reviewed, zero vectors added. 2026-12-28: chat-template role tokens (ChatInject) added to InputSanitizer and ToolResultGuard in both packages, with attack and false-positive tests; WildChat FPR re-measured unchanged at 494/10,000."
     }
   ]
 }

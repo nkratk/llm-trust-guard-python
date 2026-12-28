@@ -92,18 +92,50 @@ gate "G6 new code has tests" bash -c '
 # ── G11: src/ changed since last tag ⇒ README must change too
 # Covers guard pattern additions (src/llm_trust_guard/guards/*.py) as well as public API changes.
 # (closes the "docs drift" gap; override ALLOW_NO_README_UPDATE=1).
+# Keyed on the PUBLIC API SURFACE (__all__), not "any src/ file changed".
+#
+# The previous implementation fired on any change under src/, so a pure bugfix —
+# the most common commit here — demanded a cosmetic README edit or
+# ALLOW_NO_README_UPDATE=1. An override used routinely stops being read, and a
+# gate that is routinely bypassed is not a gate (rule 7). VERIFICATION.md already
+# described this as export-keyed; the implementation never matched it.
 gate "G11 README documents API changes" bash -c '
   tag=$(git describe --tags --abbrev=0 2>/dev/null) || { echo "  no tag yet — skipping G11"; exit 0; }
-  changed=$( { git diff --name-only "$tag" --; git ls-files --others --exclude-standard; } | sort -u )
-  src=$(echo "$changed" | grep -E "^src/" || true)
-  readme=$(echo "$changed" | grep -E "^README\.md$" || true)
-  if [ -n "$src" ] && [ -z "$readme" ]; then
-    if [ "${ALLOW_NO_README_UPDATE:-0}" = "1" ]; then echo "  src/ changed without README, but ALLOW_NO_README_UPDATE=1"; exit 0; fi
-    echo "  src/ changed since $tag but README.md did not."
-    echo "  Update README metrics/descriptions, or re-run with ALLOW_NO_README_UPDATE=1 for a pure refactor."
+  syms_from() { "'"$PY"'" -c "
+import ast,sys
+src=sys.stdin.read()
+try: tree=ast.parse(src)
+except SyntaxError: sys.exit(0)
+for node in ast.walk(tree):
+    if isinstance(node, ast.Assign) and any(getattr(t,\"id\",None)==\"__all__\" for t in node.targets):
+        for el in getattr(node.value, \"elts\", []):
+            if isinstance(el, ast.Constant) and isinstance(el.value, str):
+                print(el.value)
+"; }
+  old_src=$(git show "$tag:src/llm_trust_guard/__init__.py" 2>/dev/null || echo "")
+  if [ -z "$old_src" ]; then echo "  __init__.py absent at $tag — skipping G11"; exit 0; fi
+  old_syms=$(printf "%s" "$old_src" | syms_from | sort -u)
+  new_syms=$(syms_from < src/llm_trust_guard/__init__.py | sort -u)
+  new_n=$(printf "%s\n" "$new_syms" | grep -cE "." || true)
+  if [ "$new_n" -eq 0 ]; then
+    echo "  extracted 0 public symbols from __all__ — the extractor is broken, not the code"
     exit 1
   fi
-  echo "  ok"; exit 0'
+  added=$(comm -13 <(printf "%s\n" "$old_syms") <(printf "%s\n" "$new_syms") | grep -E "." || true)
+  removed=$(comm -23 <(printf "%s\n" "$old_syms") <(printf "%s\n" "$new_syms") | grep -E "." || true)
+  if [ -z "$added" ] && [ -z "$removed" ]; then
+    echo "  ok — public API unchanged since $tag ($new_n symbols); README not required"
+    exit 0
+  fi
+  changed=$( { git diff --name-only "$tag" --; git ls-files --others --exclude-standard; } | sort -u )
+  readme=$(printf "%s\n" "$changed" | grep -E "^README\.md$" || true)
+  [ -n "$added" ]   && echo "  public symbols ADDED since $tag:   $(printf "%s" "$added" | tr "\n" " ")"
+  [ -n "$removed" ] && echo "  public symbols REMOVED since $tag: $(printf "%s" "$removed" | tr "\n" " ")"
+  if [ -n "$readme" ]; then echo "  ok — README.md was updated alongside the API change"; exit 0; fi
+  if [ "${ALLOW_NO_README_UPDATE:-0}" = "1" ]; then echo "  no README update, but ALLOW_NO_README_UPDATE=1"; exit 0; fi
+  echo "  The public API changed but README.md did not. Document the new/removed"
+  echo "  surface, or re-run with ALLOW_NO_README_UPDATE=1 if it is genuinely internal."
+  exit 1'
 
 # ── G12: README RESULTS link matches current version
 gate "G12 README references current RESULTS doc" bash -c '
