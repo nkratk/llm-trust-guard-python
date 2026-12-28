@@ -294,7 +294,7 @@ class RAGGuard:
                             should_block = True
 
             # v2: Advanced embedding attack detection
-            if self._detect_embedding_attacks and doc.embedding and not has_invalid if doc.embedding else False:
+            if self._detect_embedding_attacks and doc.embedding and not has_invalid:
                 emb_attack = self._detect_embedding_attacks_in(doc.embedding, doc.retrieval_score)
                 if emb_attack.detected:
                     embedding_attacks_detected += 1

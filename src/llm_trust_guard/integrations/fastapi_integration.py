@@ -43,6 +43,8 @@ from typing import (
 )
 
 from llm_trust_guard import InputSanitizer, EncodingDetector, MemoryGuard
+from llm_trust_guard.guards.encoding_detector import EncodingDetectorConfig
+from llm_trust_guard.guards.memory_guard import MemoryGuardConfig
 
 
 # ---------------------------------------------------------------------------
@@ -127,11 +129,19 @@ class TrustGuardMiddleware:
         self.input_sanitizer: Optional[InputSanitizer] = (
             InputSanitizer(**(sanitizer_config or {})) if sanitize else None
         )
+        # EncodingDetector and MemoryGuard take a CONFIG OBJECT, not keyword
+        # arguments — unlike InputSanitizer, which really does take kwargs. These
+        # were splatting the dict directly, so `encoding_config` and
+        # `memory_config` raised TypeError for ANY non-empty value: two
+        # documented public parameters that could not be used at all. Only the
+        # empty default ever worked, which is why nothing noticed.
         self.encoding_detector: Optional[EncodingDetector] = (
-            EncodingDetector(**(encoding_config or {})) if detect_encoding else None
+            EncodingDetector(EncodingDetectorConfig(**encoding_config) if encoding_config else None)
+            if detect_encoding else None
         )
         self.memory_guard: Optional[MemoryGuard] = (
-            MemoryGuard(**(memory_config or {})) if validate_memory else None
+            MemoryGuard(MemoryGuardConfig(**memory_config) if memory_config else None)
+            if validate_memory else None
         )
 
     # -- ASGI interface -----------------------------------------------------
@@ -227,17 +237,17 @@ class TrustGuardMiddleware:
                     return
 
             if self.encoding_detector is not None:
-                result = self.encoding_detector.detect(value, request_id)
-                if not result.allowed:
+                enc_result = self.encoding_detector.detect(value, request_id)
+                if not enc_result.allowed:
                     guard_result = GuardResult(
                         allowed=False,
                         guard="EncodingDetector",
-                        violations=result.violations,
-                        details=result,
+                        violations=enc_result.violations,
+                        details=enc_result,
                     )
                     self.logger(
                         f"[TrustGuard] Blocked by EncodingDetector: {source}.{fld}",
-                        {"request_id": request_id, "violations": result.violations},
+                        {"request_id": request_id, "violations": enc_result.violations},
                     )
                     await self._send_blocked(
                         send, scope, guard_result,
@@ -247,19 +257,19 @@ class TrustGuardMiddleware:
                     return
 
             if self.memory_guard is not None:
-                result = self.memory_guard.validate_context_injection(
+                mem_result = self.memory_guard.validate_context_injection(
                     value, session_id, request_id,
                 )
-                if not result.allowed:
+                if not mem_result.allowed:
                     guard_result = GuardResult(
                         allowed=False,
                         guard="MemoryGuard",
-                        violations=result.violations,
-                        details=result,
+                        violations=mem_result.violations,
+                        details=mem_result,
                     )
                     self.logger(
                         f"[TrustGuard] Blocked by MemoryGuard: {source}.{fld}",
-                        {"request_id": request_id, "violations": result.violations},
+                        {"request_id": request_id, "violations": mem_result.violations},
                     )
                     await self._send_blocked(
                         send, scope, guard_result,

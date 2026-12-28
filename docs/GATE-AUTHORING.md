@@ -78,46 +78,55 @@ attempt distinguished the two states.
 
 ### 4. A number that gets published comes from a checked-in, typechecked probe
 
-Never from `python -c`. Probes live in `tests/probes/`, where the ordinary test
-gate runs them across the interpreter matrix and anyone can re-run and review
-them.
+Never from `python -c`. Probes live in `tests/probes/`, typechecked by mypy
+(gate **G1b**, `[tool.mypy]` in `pyproject.toml`) and run by the test gate across
+the interpreter matrix.
 
-**This repository has NO typechecker, and the protection is therefore partial.**
-Say so plainly: an earlier draft of this rule claimed probes were "typechecked by
-`pyproject [tool.mypy]` (gate G1b)". No such config, dependency or gate has ever
-existed here — the text was copied from the npm sibling during the port. The
-document whose thesis is *green is not evidence until watched red* asserted a
-gate that had never run. Do not restore a claim of protection this repo does not
-implement.
+This rule has been wrong twice, in opposite directions, and both corrections are
+worth keeping.
 
-What the npm sibling's G1b buys, and what is genuinely missing here: that gate
-immediately surfaced 11 real type errors, including `logger` not being a valid
-config option on four guards where it had been passed for weeks and silently
-ignored.
+**First error — claiming a gate that did not exist.** An earlier draft said probes
+were "typechecked by `pyproject [tool.mypy]` (gate G1b)" when no such config,
+dependency or gate existed; the text was copied from the npm sibling during the
+port. The document whose thesis is *green is not evidence until watched red*
+asserted a check that had never run.
 
-An exemption argument was offered for this repo and it is **false**. It claimed
-Python needs no typecheck gate because wrong-arity calls raise `TypeError` at
-runtime while JavaScript accepts them silently. That covers arity only. The
-December scar was wrong *order*, not wrong count, and it replays here in silence
-— measured, not reasoned:
+**Second error — the exemption argument.** The fix proposed for the first error
+was to drop the claim and argue Python needed no type checker, because wrong-arity
+calls raise `TypeError` while JavaScript accepts them silently. That covers arity
+only. The December scar was wrong *order*:
 
 ```python
 g.check_write("s1", payload, "user")      # real signature: (content, source, session_id)
-# -> no exception, 0.37 ms, violations=[]   it timed the 2-character string "s1"
+# -> no exception, 0.37 ms, violations=[]   it examined the 2-character "s1"
 ```
 
-Same arity, all three arguments `str`, no error, and a clean result for a payload
-that was never examined. That is the original mistake reproduced exactly. Related
-silent classes, all right-arity: an invalid `Literal` (`"RAG"` for `"rag"`) takes
-a different trust branch at `memory_guard.py:240`; a `str` passed where
-`tool_calls: Optional[List[str]]` is expected iterates as characters; and
-`MemoryGuard({})` silently discards the config, because `config or
-MemoryGuardConfig()` treats an empty dict as absent.
+mypy is now installed and G1b enforces it. **Be precise about what it buys** — this
+was measured, because the first draft of the fix overstated it too:
 
-Until a typechecker exists here, a probe's argument order is guarded only by
-review and by the signature assertions in `tests/probes/test_guard_api_probe.py`
-— and those pin the *guard's* signature, not any *call site*. Treat every new
-probe's call shape as unverified and read it against the signature by hand.
+| call | caught by mypy? | why |
+|---|---|---|
+| `check_write("s1", payload, "user")` | **yes** | `payload` lands in `source: Literal["user",…]` |
+| `check_write(session_id, "user", content)` | **no** | both are plain `str`; the swap is type-correct |
+| `check_write(content, "RAG", session_id)` | **yes** | `"RAG"` is not in the `Literal` |
+| `MemoryGuard({})` | **yes** | `dict` is not `Optional[MemoryGuardConfig]` |
+
+A type checker cannot distinguish two same-typed parameters. The second row is
+closed by `TestCallSitesExaminePayload`, which asserts a known-bad payload is
+actually **detected** — a swap there yields `violations=[]` and fails. Every probe
+routes through one helper per guard so there is a single call site to get right.
+**Neither mechanism is sufficient alone.** Do not describe either as complete.
+
+Turning G1b on surfaced real defects beyond the probes: a botched conditional in
+`rag_guard.py` (`... and not has_invalid if doc.embedding else False`), a loop
+variable colliding with a later bool in `code_execution_guard.py`, one `result`
+variable holding three different guard result types in `fastapi_integration.py`,
+and six stale `# type: ignore` comments suppressing nothing.
+
+`py.typed` ships only because mypy is green. If mypy is ever removed, remove the
+marker and the `Typing :: Typed` classifier in the same change — shipping the
+marker without a type checker asks consumers to trust annotations nothing has
+verified.
 
 ### 5. Prefer extending a gate over adding one
 

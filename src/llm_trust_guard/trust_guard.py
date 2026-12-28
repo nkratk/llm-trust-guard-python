@@ -656,7 +656,11 @@ class TrustGuard:
 
         # L7: PII and secret filtering
         if self._output:
-            result = self._output.filter(output, role, request_id)
+            # `or ""` because request_id is Optional here while filter()'s
+            # third parameter is a plain str defaulting to "". Passing None was
+            # type-incorrect and would stringify as "None" in any log line
+            # downstream that interpolates it.
+            result = self._output.filter(output, role, request_id or "")
             filtered = getattr(result, "filtered_response", filtered)
             pii_detected = bool(getattr(result, "pii_detected", []))
             secrets_detected = bool(getattr(result, "secrets_detected", []))
@@ -744,11 +748,14 @@ class TrustGuard:
         total = self._metrics["total_checks"]
         avg = (self._metrics["total_time_ms"] / total) if total > 0 else 0.0
         return GuardMetrics(
-            total_checks=total,
-            blocked_checks=self._metrics["blocked_checks"],
+            # int(): _metrics holds a float accumulator (total_time_ms)
+            # alongside these counters, so the dict infers Dict[str, float].
+            # The counters are only ever incremented by 1 and are logically ints.
+            total_checks=int(total),
+            blocked_checks=int(self._metrics["blocked_checks"]),
             block_rate=self._metrics["blocked_checks"] / total if total > 0 else 0.0,
             avg_execution_time_ms=round(avg * 100) / 100,
-            errors=self._metrics["errors"],
+            errors=int(self._metrics["errors"]),
         )
 
     def get_guards(self) -> Dict[str, Any]:
@@ -985,8 +992,17 @@ class TrustGuard:
 
         # L3: Policy Gate
         if self._policy and tool:
+            # KNOWN, RUNTIME-SAFE TYPE DEBT. There are three SessionContext
+            # dataclasses: trust_guard's (exported publicly) and private copies in
+            # policy_gate and tenant_boundary. trust_guard's is a strict SUPERSET
+            # (adds session_id, metadata), and these guards read only
+            # user_id/tenant_id/role/authenticated, so this duck-types correctly —
+            # verified by comparing all four field sets. Unifying them is an API
+            # change to a published package, so it is NOT being done inside a
+            # type-checking change. Ignored narrowly here rather than excluded
+            # module-wide, so it stays visible.
             pol_result = self._policy.check(
-                tool, params, session, claimed_role, request_id,
+                tool, params, session, claimed_role, request_id,  # type: ignore[arg-type]
             )
             if not pol_result.allowed:
                 self._log(f"[TrustGuard:{request_id}] BLOCKED by L3", "warn")
@@ -1027,7 +1043,7 @@ class TrustGuard:
         # L4: Tenant Boundary (skip if no session — don't block for missing context)
         enforced_params = params
         if self._tenant and session is not None:
-            ten_result = self._tenant.check(tool_name, params, session, request_id)
+            ten_result = self._tenant.check(tool_name, params, session, request_id)  # type: ignore[arg-type]  # see the SessionContext note above
             if not ten_result.allowed:
                 self._log(f"[TrustGuard:{request_id}] BLOCKED by L4", "warn")
                 return TrustGuardResult(
@@ -1038,7 +1054,11 @@ class TrustGuard:
                     tenant=ten_result,
                     request_id=request_id,
                 )
-            if getattr(ten_result, "enforced_params", None):
+            # Direct attribute access, not getattr: the declared type is
+            # Optional[dict], and getattr(..., None) defeats narrowing so the
+            # Optional was being assigned into a non-Optional. Truthiness is
+            # preserved exactly — an empty dict still skips, as before.
+            if ten_result.enforced_params:
                 enforced_params = ten_result.enforced_params
             all_violations.extend(ten_result.violations)
 

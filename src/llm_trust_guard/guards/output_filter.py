@@ -465,10 +465,14 @@ class OutputFilter:
                 regex = re.compile(pii_pat.pattern, pii_pat.flags)
                 replacement = pii_pat.mask_as or self._generate_mask(8)
                 if pii_pat.name == "ip_address":
-                    filtered_output = regex.sub(
-                        lambda m, _r=replacement, _s=filtered_output: m.group(0) if self._is_version_context(_s, m.start()) else _r,
-                        filtered_output,
-                    )
+                    def _mask_unless_version(
+                        m: "re.Match[str]",
+                        _r: str = replacement,
+                        _s: str = filtered_output,
+                    ) -> str:
+                        return m.group(0) if self._is_version_context(_s, m.start()) else _r
+
+                    filtered_output = regex.sub(_mask_unless_version, filtered_output)
                 else:
                     filtered_output = regex.sub(replacement, filtered_output)
         elif isinstance(filtered_output, dict) or isinstance(filtered_output, list):
@@ -630,10 +634,14 @@ class OutputFilter:
             regex = re.compile(pii_pat.pattern, pii_pat.flags)
             replacement = pii_pat.mask_as or self._generate_mask(8)
             if pii_pat.name == "ip_address":
-                result = regex.sub(
-                    lambda m, _r=replacement, _s=result: m.group(0) if self._is_version_context(_s, m.start()) else _r,
-                    result,
-                )
+                def _mask_unless_version(
+                    m: "re.Match[str]",
+                    _r: str = replacement,
+                    _s: str = result,
+                ) -> str:
+                    return m.group(0) if self._is_version_context(_s, m.start()) else _r
+
+                result = regex.sub(_mask_unless_version, result)
             else:
                 result = regex.sub(replacement, result)
         return result
@@ -687,7 +695,7 @@ class OutputFilter:
             return self.masking_char * length
         return self.masking_char * 8
 
-    def _find_locations(self, text: str, regex: re.Pattern) -> List[str]:  # type: ignore[type-arg]
+    def _find_locations(self, text: str, regex: re.Pattern) -> List[str]:
         locations: List[str] = []
         for match in regex.finditer(text):
             locations.append(f"index:{match.start()}")

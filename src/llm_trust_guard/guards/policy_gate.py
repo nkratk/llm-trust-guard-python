@@ -195,7 +195,7 @@ class PolicyGate:
                 required_roles=tool.roles or [],
             )
 
-        valid_session = session  # type: ignore[assignment]
+        valid_session = session
         assert valid_session is not None
 
         # Detect tampering

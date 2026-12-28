@@ -25,6 +25,30 @@ gate "G14 publishing identity" bash scripts/check-identity.sh
 # ── G1: compile / typecheck
 gate "G1 compile" "$PY" -m compileall -q src
 
+# ── G1b: typecheck src + probes (extends G1 rather than becoming a new gate
+# number — gate count is a cost, see rule 5 in docs/GATE-AUTHORING.md).
+#
+# This is the gate whose absence let a probe report a confidently wrong number.
+# The exemption argument for this repo — "Python raises TypeError on a bad call"
+# — covered arity only; the actual scar was argument ORDER, which is silent at
+# runtime: check_write("s1", payload, "user") returns violations=[] in 0.37 ms
+# having examined the 2-character session id. mypy catches THAT shape, because
+# the payload lands in a Literal-typed slot. It does NOT catch a swap of two
+# same-typed parameters (content <-> session_id, both str) — verified. The
+# payload-detection assertions in tests/probes/ cover that half.
+#
+# Hard-fails when mypy is missing (rule 2: a gate that cannot run must say so
+# loudly, never pass quietly).
+gate "G1b typecheck (mypy: src + probes)" bash -c '
+  if ! '"$PY"' -m mypy --version >/dev/null 2>&1; then
+    echo "  mypy is not installed — this gate cannot run."
+    echo "  Install the dev extra:  pip install -e \".[dev]\""
+    exit 1
+  fi
+  '"$PY"' -m mypy 2>&1 | tail -20
+  exit ${PIPESTATUS[0]}
+'
+
 # ── G2: lint (non-blocking, mirrors CI)
 soft_gate "G2 lint (ruff)" "$PY" -m ruff check src
 

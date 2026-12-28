@@ -28,19 +28,21 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Topic :: Security",
     "Topic :: Software Development :: Libraries :: Python Modules",
-    # "Typing :: Typed" was claimed here with NO py.typed marker in
-    # src/llm_trust_guard/. Under PEP 561 a consumer's type checker ignores every
-    # annotation in a package without that marker, so the classifier advertised
-    # something the artifact did not deliver — a false claim in shipped metadata.
+    # Restored, and now TRUE. This classifier previously shipped with no
+    # py.typed marker, so under PEP 561 every consumer's type checker ignored
+    # every annotation in the package — metadata advertising something the
+    # artifact did not deliver.
     #
-    # Removed rather than "fixed" by adding py.typed, deliberately: this repo has
-    # no type checker, so the annotations are comprehensive but UNVERIFIED.
-    # Shipping py.typed would make consumers' type checkers trust annotations
-    # nothing has ever checked, turning our unverified work into their build
-    # errors. Claiming less than you verify is the rule; the reverse is the bug.
+    # It is back because the precondition is met, in this order: mypy added and
+    # green over src/ and tests/probes/ (gate G1b), then src/llm_trust_guard/
+    # py.typed added, then this line. Shipping the marker before a type checker
+    # existed would have asked consumers to trust annotations nothing had ever
+    # verified. Presence of the marker in the built wheel is verified, not
+    # assumed: `llm_trust_guard/py.typed` is confirmed present in the artifact.
     #
-    # To restore it: add a type checker (see rule 4 in docs/GATE-AUTHORING.md),
-    # get it green, THEN add both py.typed and this classifier in one change.
+    # If mypy is ever removed, remove the marker and this line in the same
+    # change — the three stand or fall together.
+    "Typing :: Typed",
 ]
 
 [project.urls]
@@ -57,7 +59,7 @@ Issues = "https://github.com/nkratk/llm-trust-guard-python/issues"
 Changelog = "https://github.com/nkratk/llm-trust-guard-python/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0", "pytest-cov"]
+dev = ["pytest>=7.0", "pytest-cov", "mypy>=1.0"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/llm_trust_guard"]
@@ -81,6 +83,58 @@ testpaths = ["tests"]
 # tests/test_import_provenance.py asserts this is actually in effect — do not
 # remove one without the other, the setting alone can silently stop working.
 pythonpath = ["src"]
+
+[tool.mypy]
+# WHY THIS EXISTS. The claim that this repo needed no type checker was FALSE.
+# It rested on wrong-arity calls raising TypeError, but the December scar was
+# wrong ORDER: check_write("s1", payload, "user") raises nothing, runs in
+# 0.37 ms and reports violations=[] — it examines the 2-character session id and
+# reports the payload clean.
+#
+# WHAT mypy DOES AND DOES NOT CATCH HERE — measured, because the first draft of
+# this comment overstated it:
+#   CAUGHT     check_write("s1", payload, "user")  — payload lands in the
+#              `source: Literal["user",...]` slot, so it is a type error.
+#   NOT CAUGHT check_write(session_id, "user", content) — content and session_id
+#              are both plain `str`, so swapping them is type-correct. mypy
+#              reports Success.
+# A type checker cannot distinguish two same-typed parameters. That gap is closed
+# by TestCallSitesExaminePayload in tests/probes/, which asserts a known-bad
+# payload is actually DETECTED — a swap there yields violations=[] and fails.
+# The two mechanisms are complementary; neither alone is sufficient.
+# See rule 4 in docs/GATE-AUTHORING.md.
+#
+# Scope is src/ plus tests/probes/ — the guards and the code that produces
+# published numbers. The wider test tree is not checked: it is large, uses
+# deliberate malformed input, and checking it would trade a long tail of noise
+# for no additional protection of any number that gets published.
+python_version = "3.9"
+files = ["src/llm_trust_guard", "tests/probes"]
+# Not --strict. Strict mode would demand annotating ~1,000 existing test and
+# helper signatures in one change, which is how a type-checking change turns
+# into an unreviewable diff across a security package. These three are the checks
+# that catch the actual scar class; tighten further in separate commits.
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+#
+# warn_unreachable is deliberately OFF. It was enabled, measured, and rejected on
+# evidence — not skipped. It produced 5 findings, all of them defensive checks
+# this package should keep:
+#   circuit_breaker.py:165   "unknown state" fallback after an exhaustive Literal
+#                            — a fail-closed default that mypy proves cannot run
+#                            but that must stay, because the input is a str at
+#                            runtime for any untyped caller.
+#   multimodal_guard.py:534  isinstance(marker.pattern, str) guarding against a
+#                            bytes pattern.
+#   output_filter.py:478     an outright FALSE positive: filtered_output is
+#                            assigned from json.loads(), which really can return
+#                            a dict or list, so the dict/list branch is reachable.
+# A security library's job is to distrust its inputs. The package now ships
+# py.typed, so a type-checking consumer sees these annotations — but nothing
+# obliges a caller to run a type checker, and plain Python passes whatever it
+# likes. "The type says it cannot happen" is therefore not a reason to delete a
+# runtime check, and a flag that argues otherwise is the wrong flag here.
 
 # Coverage floor enforced by scripts/verify.sh (G4). Current measured coverage is
 # ~74%; the floor is set below that with margin so it catches real regressions

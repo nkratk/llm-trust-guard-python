@@ -366,17 +366,21 @@ class CodeExecutionGuard:
 
         # Check blocked imports
         all_blocked = list(self._config.blocked_imports) + list(_DEFAULT_BLOCKED_IMPORTS.get(normalized_lang, []))
-        for blocked in all_blocked:
+        # Named blocked_import, not `blocked`: this function later assigns
+        # `blocked = risk_score >= threshold` (a bool), so the loop variable was
+        # colliding with it. Harmless at runtime — the loop has finished — but it
+        # made the name mean two different types in one scope.
+        for blocked_import in all_blocked:
             import_patterns = [
-                re.compile(rf"require\s*\(\s*['\"]{ re.escape(blocked) }['\"]\s*\)"),
-                re.compile(rf"import\s+.*from\s+['\"]{ re.escape(blocked) }['\"]"),
-                re.compile(rf"import\s+{ re.escape(blocked) }"),
-                re.compile(rf"from\s+{ re.escape(blocked) }\s+import"),
+                re.compile(rf"require\s*\(\s*['\"]{ re.escape(blocked_import) }['\"]\s*\)"),
+                re.compile(rf"import\s+.*from\s+['\"]{ re.escape(blocked_import) }['\"]"),
+                re.compile(rf"import\s+{ re.escape(blocked_import) }"),
+                re.compile(rf"from\s+{ re.escape(blocked_import) }\s+import"),
             ]
             for ip in import_patterns:
                 if ip.search(code):
-                    violations.append(f"blocked_import_{blocked}")
-                    dangerous_imports.append(blocked)
+                    violations.append(f"blocked_import_{blocked_import}")
+                    dangerous_imports.append(blocked_import)
                     risk_score += 40
 
         # Check blocked functions

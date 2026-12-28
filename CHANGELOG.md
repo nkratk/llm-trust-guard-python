@@ -1,5 +1,24 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **`encoding_config` and `memory_config` on `TrustGuardMiddleware` raised `TypeError` for any non-empty value.** Both were splatted as keyword arguments (`EncodingDetector(**encoding_config)`), but those guards take a config *object*, not kwargs — unlike `InputSanitizer`, which does take kwargs. Two documented public parameters were unusable; only the empty default ever worked, which is why nothing noticed. Found while writing the first tests to cover these branches.
+- **All three PyPI project URLs returned 404.** `Homepage`, `Documentation` and `Repository` pointed at `github.com/nandakishoreleburu/llm-trust-guard` — wrong account and wrong repository name. For a security package this is where a user goes to read the advisory and file a report. Added `Issues` and `Changelog` links, and a gate asserting every URL matches `git remote origin`.
+- **`Typing :: Typed` was claimed with no `py.typed` marker.** Under PEP 561 a consumer's type checker ignores every annotation in a package without that marker, so the classifier advertised something the artifact did not deliver. `py.typed` now ships (verified present in the built wheel) and is backed by a type checker.
+- A botched conditional in `RAGGuard` (`... and not has_invalid if doc.embedding else False`) — a redundant ternary, verified behaviour-identical across all input combinations before simplifying.
+- A loop variable in `CodeExecutionGuard` that shadowed a later boolean of the same name, and six stale `# type: ignore` comments that suppressed nothing.
+
+### Added
+
+- **mypy, enforced by gate G1b and in CI**, over `src/` and `tests/probes/`. Added because the prior argument that Python needed no type checker was wrong: it covered wrong *arity* (which raises `TypeError`), while the December scar was wrong *order*, which is silent — `check_write("s1", payload, "user")` returns `violations=[]` in 0.37 ms having examined the 2-character session id. Note the measured limit: a type checker cannot catch a swap of two same-typed parameters, so probe call sites additionally assert their payload was *detected*. See `docs/GATE-AUTHORING.md` rule 4.
+- First tests for the `TrustGuardMiddleware` blocking branches, which had zero coverage.
+
+### Note
+
+- `MemoryGuard.validate_context_injection` populates `violations` but returns `allowed=True` at the default `risk_threshold`, so the middleware's memory branch does not block unless the threshold is lowered. Documented, not yet changed — same detect-but-allow shape as the npm sibling's #40.
+
 ## 0.21.8 (2026-12-25)
 
 ### Fixed

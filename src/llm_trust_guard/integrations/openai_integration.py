@@ -507,20 +507,20 @@ def wrap_openai_client(
 
     if asyncio.iscoroutinefunction(original_create):
         @functools.wraps(original_create)
-        async def _async_create(**kwargs: Any) -> Any:  # type: ignore[override]
+        async def _async_create(**kwargs: Any) -> Any:
             kwargs = _validate_params(secure, kwargs, session_id)
             response = await original_create(**kwargs)
             return secure.filter_response(response)
 
-        client.chat.completions.create = _async_create  # type: ignore[assignment]
+        client.chat.completions.create = _async_create
     else:
         @functools.wraps(original_create)
-        def _sync_create(**kwargs: Any) -> Any:  # type: ignore[override]
+        def _sync_create(**kwargs: Any) -> Any:
             kwargs = _validate_params(secure, kwargs, session_id)
             response = original_create(**kwargs)
             return secure.filter_response(response)
 
-        client.chat.completions.create = _sync_create  # type: ignore[assignment]
+        client.chat.completions.create = _sync_create
 
     return client
 
