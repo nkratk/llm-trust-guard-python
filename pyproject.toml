@@ -28,13 +28,33 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Topic :: Security",
     "Topic :: Software Development :: Libraries :: Python Modules",
-    "Typing :: Typed",
+    # "Typing :: Typed" was claimed here with NO py.typed marker in
+    # src/llm_trust_guard/. Under PEP 561 a consumer's type checker ignores every
+    # annotation in a package without that marker, so the classifier advertised
+    # something the artifact did not deliver — a false claim in shipped metadata.
+    #
+    # Removed rather than "fixed" by adding py.typed, deliberately: this repo has
+    # no type checker, so the annotations are comprehensive but UNVERIFIED.
+    # Shipping py.typed would make consumers' type checkers trust annotations
+    # nothing has ever checked, turning our unverified work into their build
+    # errors. Claiming less than you verify is the rule; the reverse is the bug.
+    #
+    # To restore it: add a type checker (see rule 4 in docs/GATE-AUTHORING.md),
+    # get it green, THEN add both py.typed and this classifier in one change.
 ]
 
 [project.urls]
-Homepage = "https://github.com/nandakishoreleburu/llm-trust-guard"
-Documentation = "https://github.com/nandakishoreleburu/llm-trust-guard"
-Repository = "https://github.com/nandakishoreleburu/llm-trust-guard"
+# These are the links PyPI renders on the project page. All three previously
+# pointed at github.com/nandakishoreleburu/llm-trust-guard — wrong account AND
+# wrong repository name — and returned 404 on the published package. For a
+# security package that is where a user goes to find the advisory and file a
+# report, so a dead link here is a security-relevant defect, not cosmetic.
+# check-shipped-docs.sh (G15) now asserts these against `git remote origin`.
+Homepage = "https://github.com/nkratk/llm-trust-guard-python"
+Documentation = "https://github.com/nkratk/llm-trust-guard-python#readme"
+Repository = "https://github.com/nkratk/llm-trust-guard-python"
+Issues = "https://github.com/nkratk/llm-trust-guard-python/issues"
+Changelog = "https://github.com/nkratk/llm-trust-guard-python/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0", "pytest-cov"]
@@ -47,6 +67,20 @@ exclude = ["tests/adversarial"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Put THIS working tree's source ahead of anything installed in site-packages.
+#
+# Without this, the src/ layout plus pytest's prepend import mode meant a local
+# `pytest` imported whatever `llm_trust_guard` happened to be installed — on the
+# authoring machine that was a stale 0.4.0 (with dist-info claiming 0.7.1) while
+# the tree was at 0.21.8. CI was unaffected because it runs `pip install -e .`,
+# so this was a local-only failure: scripts/verify.sh and .githooks/pre-push
+# were validating a months-old package instead of the code being pushed.
+#
+# Requires pytest>=7.0, which the dev extra already pins.
+# tests/test_import_provenance.py asserts this is actually in effect — do not
+# remove one without the other, the setting alone can silently stop working.
+pythonpath = ["src"]
 
 # Coverage floor enforced by scripts/verify.sh (G4). Current measured coverage is
 # ~74%; the floor is set below that with margin so it catches real regressions

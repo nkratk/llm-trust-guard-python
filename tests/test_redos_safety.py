@@ -52,8 +52,26 @@ SRC_DIR = os.path.join(os.path.dirname(__file__), "..", "src")
 ALARM_TIMEOUT_S = 5
 SMALL_REPS = 2000
 LARGE_REPS = SMALL_REPS * 4  # 4x size step
-RATIO_THRESHOLD = 6.0  # linear ~4x, quadratic ~16x at a 4x size step — 6x cleanly separates them
-MIN_SMALL_MS = 5  # ignore near-zero timings where a ratio is just noise
+# DERIVATION (rule 10, docs/GATE-AUTHORING.md — recorded late; this tier had no
+# recorded derivation while the anchored tier below did, which is how the two
+# drifted apart):
+#   At a 4x size step a linear pattern reads ~4x and a quadratic ~16x, so 6.0
+#   sits between them — 1.5x above linear, 2.7x below quadratic. That margin is
+#   NARROWER than it looks: the anchored tier uses 8.0 precisely because a
+#   linear-noise excursion of 7.5x was observed on the npm sibling, i.e. ABOVE
+#   this threshold. That excursion was documented ~12 lines below this constant
+#   and the two tiers were never reconciled, which predicted in writing the
+#   single false fire later seen here.
+#   Rather than raise 6.0 to 8.0 — which would lower sensitivity for every
+#   pattern to suppress a rare transient — a flagged pair is re-measured
+#   best-of-3 and must trip the threshold twice. Sensitivity is unchanged;
+#   single-shot transients are not.
+RATIO_THRESHOLD = 6.0  # linear ~4x, quadratic ~16x at a 4x size step
+# Eligibility floor for the ratio branch. Below this a ratio is dividing noise by
+# noise. NOTE: calibrated for SMALL_REPS=2000; the anchored tier uses its own
+# ANCHOR_SUSPICION_MS at its own probe size. Do not reuse one at the other's
+# size — that substitution is rule 10's named scar.
+MIN_SMALL_MS = 5
 ABS_CEILING_MS = 4000  # even a "linear" pattern shouldn't take this long at LARGE_REPS
 
 
@@ -177,17 +195,45 @@ def _time_search(compiled, seed):
     # sibling loop, an inconsistency independent review caught).
     if _HAVE_ALARM:
         signal.alarm(ALARM_TIMEOUT_S)
-    start = time.time()
+    # perf_counter, not time.time: time.time is wall-clock, NTP-adjustable and
+    # coarse on some platforms. In a file whose entire purpose is timing
+    # discipline, the clock should be the monotonic one.
+    start = time.perf_counter()
     try:
         compiled.search(seed)
-        return time.time() - start
+        return time.perf_counter() - start
     except _TimeoutErr:
         return None
     except Exception:
-        return time.time() - start
+        # A pattern that RAISES is not a timing sample. Returning an elapsed
+        # value here silently converted an error into a fast, passing
+        # measurement; None routes it to the explicit TIMEOUT/err path instead.
+        return None
     finally:
         if _HAVE_ALARM:
             signal.alarm(0)
+
+
+def _time_search_min(compiled, seed, reps=3):
+    """Best-of-N timing, for CONFIRMING a flagged pair only.
+
+    Minimum is the right statistic for a timing probe: scheduler preemption,
+    timer coalescing and GC only ever ADD time, so the smallest observation is
+    the closest to the pattern's intrinsic cost. A genuine quadratic stays
+    quadratic in its minimum, so this cannot mask a real finding — it only
+    removes single-shot transients.
+
+    Used exclusively to re-measure a pair that already tripped the ratio check.
+    Applying it to every pair would triple the sweep's runtime for no benefit,
+    since the overwhelming majority never come close to the threshold.
+    """
+    best = None
+    for _ in range(reps):
+        t = _time_search(compiled, seed)
+        if t is None:
+            return None  # a timeout is a finding, not noise — do not average it away
+        best = t if best is None else min(best, t)
+    return best
 
 
 def test_extractor_finds_a_nontrivial_number_of_patterns():
@@ -237,10 +283,39 @@ def test_no_pattern_shows_quadratic_or_worse_scaling_on_adversarial_input():
                 elif small_ms >= MIN_SMALL_MS:
                     ratio = large_ms / small_ms
                     if ratio > RATIO_THRESHOLD:
-                        violations.append(
-                            f"{relpath} :: {pattern_str[:80]} :: {small_ms:.1f}ms@{SMALL_REPS} -> {large_ms:.1f}ms@{LARGE_REPS} "
-                            f"(ratio {ratio:.1f}x for a 4x size step — quadratic-shaped) tmpl={tmpl!r}"
-                        )
+                        # CONFIRM BEFORE FLAGGING. A single-shot ratio of two
+                        # noisy measurements false-fired once here: this sweep
+                        # does ~1,900 ratio pairs per run, and one asymmetric
+                        # transient landing in the `large` probe of a pattern
+                        # whose small probe cleared MIN_SMALL_MS is enough. It
+                        # reproduced in neither isolation nor uniform CPU load,
+                        # because uniform load scales both probes and PRESERVES
+                        # the ratio — the failure needs asymmetry, which is
+                        # Poisson, not load-shaped.
+                        #
+                        # Re-measure best-of-3 and re-test. This cannot hide a
+                        # real quadratic (its minimum is still quadratic) and
+                        # runs only on already-flagged pairs, so the added cost
+                        # is ~0 on a clean tree.
+                        s2 = _time_search_min(compiled, small_seed)
+                        l2 = _time_search_min(compiled, large_seed)
+                        if s2 is None or l2 is None:
+                            violations.append(
+                                f"{relpath} :: {pattern_str[:80]} :: TIMEOUT(>{ALARM_TIMEOUT_S}s) on re-measure tmpl={tmpl!r}"
+                            )
+                        else:
+                            s2_ms, l2_ms = s2 * 1000, l2 * 1000
+                            if s2_ms >= MIN_SMALL_MS and (l2_ms / s2_ms) > RATIO_THRESHOLD:
+                                violations.append(
+                                    f"{relpath} :: {pattern_str[:80]} :: {s2_ms:.1f}ms@{SMALL_REPS} -> {l2_ms:.1f}ms@{LARGE_REPS} "
+                                    f"(ratio {l2_ms / s2_ms:.1f}x for a 4x size step — quadratic-shaped, "
+                                    f"confirmed best-of-3; first read {ratio:.1f}x) tmpl={tmpl!r}"
+                                )
+                            else:
+                                print(
+                                    f"  · transient: {relpath} :: {pattern_str[:60]} first read {ratio:.1f}x, "
+                                    f"best-of-3 {l2_ms / max(s2_ms, 1e-9):.1f}x — not flagged"
+                                )
     finally:
         if _HAVE_ALARM and old_handler is not None:
             signal.signal(signal.SIGALRM, old_handler)
@@ -489,12 +564,26 @@ def test_canary_anchored_seeds_catch_what_prefix_free_seeds_miss():
         small_ms = (small or 0) * 1000
         large_ms = large * 1000
         report.append(f"    anchor={anchor!r} {small_ms:.1f}ms -> {large_ms:.1f}ms")
-        # Same decision rule as the sweep itself — if these drift apart, the
-        # canary stops certifying the thing that actually runs.
+        # The anchored sweep's decision rule — if these drift apart, the canary
+        # stops certifying the thing that actually runs.
+        #
+        # This previously claimed to be "the same decision rule" while gating its
+        # ratio arm on MIN_SMALL_MS (5 ms, calibrated at SMALL_REPS=2000) instead
+        # of the anchored sweep's ANCHOR_SUSPICION_MS — a threshold borrowed
+        # across probe sizes, which is rule 10's named scar, inside the test whose
+        # job is certifying the rule. It held only because the ABSOLUTE arm fires
+        # first on this pattern, making the mismatch inert rather than correct.
+        #
+        # DERIVATION, measured at CANARY_SMALL_REPS=500:
+        #   vulnerable:  32.634 ms -> 533.5 ms  (16.3x)
+        #   fixed:        0.024 ms ->   0.1 ms  ( 2.2x)
+        # A ~1,360x gap on the small probe. ANCHOR_SUSPICION_MS (1.0 ms) sits 32x
+        # below the signal and 42x above the noise — better centred than the 5 ms
+        # it replaces, and it is the constant the certified sweep actually uses.
         if (
             small_ms > ABS_CEILING_MS
             or large_ms > ANCHOR_ABS_FLOOR_MS
-            or (small_ms >= MIN_SMALL_MS and large_ms / small_ms > ANCHOR_RATIO_THRESHOLD)
+            or (small_ms >= ANCHOR_SUSPICION_MS and large_ms / small_ms > ANCHOR_RATIO_THRESHOLD)
         ):
             flagged = True
             break

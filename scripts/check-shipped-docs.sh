@@ -19,6 +19,14 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
+# ── Environment assertion ────────────────────────────────────────────────────
+# A gate that cannot run must say so loudly, never pass quietly. The npm
+# sibling's version of this gate shipped using `mapfile`, which macOS bash 3.2
+# does not provide: it checked zero items locally and reported green.
+for tool in grep sed sort; do
+  command -v "$tool" >/dev/null 2>&1 || { echo "  ✗ required tool missing: $tool"; exit 1; }
+done
+
 FAIL=0
 err() { printf '  ✗ %s\n' "$*"; FAIL=1; }
 ok()  { printf '  ✓ %s\n' "$*"; }
@@ -53,10 +61,12 @@ $(grep -oE '\*\*Fixed in v[0-9]+\.[0-9]+\.[0-9]+' README.md | grep -oE '[0-9]+\.
 EOF
 CLAIMED="$(echo "$CLAIMED" | tr -s ' ' | sed 's/^ //;s/ $//')"
 
+CHECKED=0
 if [ -z "$CLAIMED" ]; then
-  ok "no \"Fixed in vX.Y.Z\" claims to validate"
+  ok "checked 0 version claims (README makes none)"
 else
   for v in $CLAIMED; do
+    CHECKED=$((CHECKED+1))
     if grep -qE "^## \[?$v\]?" CHANGELOG.md; then
       ok "README claims a fix in v$v, and CHANGELOG has that version"
     else
@@ -66,6 +76,7 @@ else
   # The newest claim should be the version being released. A README that only
   # mentions older versions is stale in the other direction.
   newest="$(printf '%s\n' $CLAIMED | sort -V | tail -1)"
+  FAIL_BEFORE_LAG_CHECK="$FAIL"   # see the override below — scope, do not clobber
   if [ "$newest" = "$PKG_VERSION" ]; then
     ok "newest README fix claim (v$newest) matches pyproject.toml ($PKG_VERSION)"
   else
@@ -73,8 +84,71 @@ else
     echo "      If this release fixes something user-visible, say so in README.md."
     echo "      Override with ALLOW_README_VERSION_LAG=1 for a release that"
     echo "      deliberately changes nothing a reader needs to know about."
-    [ -n "${ALLOW_README_VERSION_LAG:-}" ] && { echo "      (override set — downgraded)"; FAIL=0; }
+    # Restore the PRIOR failure state, never FAIL=0. An override for this one
+    # check must not absolve earlier ones: a README claiming a fix in a version
+    # with no CHANGELOG entry also sets FAIL=1 above, and a blanket FAIL=0 here
+    # shipped that bogus claim green whenever an operator legitimately used the
+    # lag override for a docs-only release.
+    if [ -n "${ALLOW_README_VERSION_LAG:-}" ]; then
+      echo "      (override set — this check downgraded; other failures stand)"
+      FAIL="$FAIL_BEFORE_LAG_CHECK"
+    fi
   fi
 fi
+
+# ── Link text must agree with link target ────────────────────────────────────
+# Found by review, not by a gate. The npm sibling's README.md:315 read
+#   [RESULTS-v4.32.7.md](tests/adversarial/RESULTS-v4.32.9.md)
+# — a reader following a correctly-labelled link landed on a document that does
+# not mention the fix being claimed. Both files existed, so no link checker
+# would have flagged it. Whenever link TEXT names a file, it must name the file
+# the href points at.
+LINKS_CHECKED=0
+while IFS= read -r line; do
+  [ -z "$line" ] && continue
+  lineno="${line%%:*}"
+  body="${line#*:}"
+  text="$(printf '%s' "$body" | sed -E 's/^\[([^]]+)\].*/\1/')"
+  href="$(printf '%s' "$body" | sed -E 's/.*\(([^)]*)\)$/\1/')"
+  href_base="${href##*/}"
+  LINKS_CHECKED=$((LINKS_CHECKED + 1))
+  if [ "$text" != "$href_base" ]; then
+    err "README.md:$lineno link text '$text' points at '$href_base'"
+    echo "      A reader following this link lands somewhere other than labelled."
+  fi
+done <<EOF
+$(grep -noE '\[[A-Za-z0-9._-]+\.md\]\([^)]*\.md\)' README.md)
+EOF
+
+# ── Shipped project URLs must point at the real repository ───────────────────
+# All three [project.urls] entries shipped pointing at
+# github.com/nandakishoreleburu/llm-trust-guard — wrong account AND wrong repo
+# name — and returned 404 from the published PyPI page. For a security package
+# that is where a user goes to read the advisory and file a report.
+#
+# Compared against `git remote origin` rather than fetched: offline, instant and
+# deterministic. A network check would be slower, flakier, and would still pass
+# on a URL that resolves to somebody else's repository.
+URLS_CHECKED=0
+ORIGIN="$(git remote get-url origin 2>/dev/null | sed -E 's#(\.git)?$##; s#^git@github\.com:#https://github.com/#')"
+if [ -z "$ORIGIN" ]; then
+  echo "  · no git remote 'origin' — skipping project-URL check"
+else
+  while IFS= read -r u; do
+    [ -z "$u" ] && continue
+    URLS_CHECKED=$((URLS_CHECKED + 1))
+    case "$u" in
+      "$ORIGIN"|"$ORIGIN"/*|"$ORIGIN"\#*) : ;;
+      *) err "pyproject.toml URL does not point at origin ($ORIGIN): $u" ;;
+    esac
+  done <<EOF
+$(sed -n '/^\[project\.urls\]/,/^\[/p' pyproject.toml | grep -oE 'https://[^"]+')
+EOF
+  [ "$URLS_CHECKED" -gt 0 ] && [ "$FAIL" = "0" ] && ok "all $URLS_CHECKED project URL(s) point at $ORIGIN"
+fi
+
+# ── Anti-vacuity: report the denominator. "0 of 0 passed" is not a pass. ─────
+echo "  · examined: 1 README, $CHECKED version claim(s), $LINKS_CHECKED file-named link(s), $URLS_CHECKED project URL(s)"
+[ -s README.md ] || { echo "  ✗ README.md is empty or missing — this gate examined nothing"; exit 1; }
 
 exit $FAIL
