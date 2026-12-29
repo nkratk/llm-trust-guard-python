@@ -13,3 +13,27 @@ coverage.lcov
 coverage.xml
 htmlcov/
 .pytest_cache/
+
+# ── Adversarial corpora ───────────────────────────────────────────────────────
+# Ignore-all-then-whitelist. Until 2026-12-28 this repo reached its corpus through
+# a committed symlink to an absolute path, so nothing here was ignored and nothing
+# was tracked. With the symlink gone, a re-fetch of the large upstream corpora
+# (jailbreak_db alone is 1.3GB) would otherwise be one `git add -A` away.
+#
+# Tracked deliberately: only the four small MIT-licensed CSVs that produce the
+# detection figures published in README.md, plus their licences. Everything else
+# under datasets/ is a local working copy.
+tests/adversarial/datasets/*
+!tests/adversarial/datasets/prompt-injections/
+tests/adversarial/datasets/prompt-injections/*
+!tests/adversarial/datasets/prompt-injections/prompt_injections.csv
+!tests/adversarial/datasets/prompt-injections/LICENSE
+!tests/adversarial/datasets/prompt_injection_research/
+tests/adversarial/datasets/prompt_injection_research/*
+!tests/adversarial/datasets/prompt_injection_research/LICENSE
+!tests/adversarial/datasets/prompt_injection_research/dataset/
+tests/adversarial/datasets/prompt_injection_research/dataset/*
+!tests/adversarial/datasets/prompt_injection_research/dataset/attack.csv
+!tests/adversarial/datasets/prompt_injection_research/dataset/prompt-injection-dataset.csv
+!tests/adversarial/datasets/prompt_injection_research/dataset/safe.csv
+!tests/adversarial/datasets/PROVENANCE.md

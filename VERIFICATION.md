@@ -85,7 +85,7 @@ port diverges from the npm verdicts.
 ```
 1. Change + tests.                    4. Write tests/adversarial/RESULTS-v<version>.md.
 2. RESEARCH_LOG.md entry if needed.   5. bash scripts/verify.sh   # green
-3. Bump pyproject version + CHANGELOG.6. bash scripts/release.sh  # NOT a hand-rolled tag
+3. Bump pyproject version + CHANGELOG. 6. bash scripts/release.sh  # NOT a hand-rolled tag
 ```
 
 **Step 6 is the whole release.** `scripts/release.sh` runs preflight, pushes,

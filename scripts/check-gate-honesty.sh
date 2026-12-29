@@ -22,6 +22,14 @@
 # shown capable of failing. The difference is that these two are mechanically
 # detectable, so they should not have needed a reviewer.
 #
+# KNOWN BOUNDARY, so the next editor is not surprised: the scan matches
+# `|| true`, `|| :`, `|| exit 0`, `continue-on-error: true`, `set +e` and
+# `if: always()`. It does NOT parse shell semantics, so a sufficiently creative
+# construction will slip past — this detects the idioms people actually write,
+# not every expressible one. The allowlist match is substring-per-line, so any
+# line CONTAINING an allowlisted command is excused regardless of what else is
+# on it; keep entries specific.
+#
 # Comment lines are excluded from the cannot-fail scan. Its first run flagged a
 # COMMENT in ci.yml that merely quoted `|| true` while explaining why a step had
 # stopped using it — a detector whose own first finding was about itself.
@@ -79,7 +87,7 @@ EOF
       echo "      Make it real, delete it, or add it to ALLOWED_CANNOT_FAIL with a reason."
     fi
   done <<EOF
-$(grep -nE '\|\|[[:space:]]*true|continue-on-error:[[:space:]]*true|set \+e' "$wf" 2>/dev/null \
+$(grep -nE '\|\|[[:space:]]*(true|:|exit 0)|continue-on-error:[[:space:]]*true|set \+e|if:[[:space:]]*always\(\)' "$wf" 2>/dev/null \
   | awk -F: '{ rest=$0; sub(/^[0-9]+:/, "", rest); t=rest; sub(/^[[:space:]]+/, "", t); if (substr(t,1,1) != "#") print }')
 EOF
 done
