@@ -354,7 +354,32 @@ class CodeExecutionGuard:
 
         # AST pass (Python only): sandbox-escape gadgets regex cannot see. Strictly
         # additive — only adds findings the regex missed.
-        if normalized_lang == "python":
+        if normalized_lang == "python" and len(code) <= self._config.max_code_length:
+            # BOUNDED BEFORE THE EXPENSIVE WORK, not after it.
+            #
+            # `max_code_length` (default 10,000) was advisory: the check above
+            # appends "code_too_long" and +20 risk, then execution CONTINUES and
+            # this AST pass runs on the full input anyway. A cap that reports but
+            # does not protect is not a cap.
+            #
+            # Consequence, found by tests/test_public_api_latency.py on its first
+            # CI run: `analyze("-" * 20000, "python")` raises **MemoryError** on
+            # every Linux interpreter (3.9-3.13, deterministic, all five jobs).
+            # 20,000 unary minus operators are pathological for CPython's PEG
+            # parser, whose memoization grows with token count, and ast.parse
+            # exhausts memory before it can raise SyntaxError. A public guard API
+            # that a 20 KB string can OOM is a denial-of-service surface.
+            #
+            # NOT reproducible on macOS/arm64, where the same call raises
+            # SyntaxError in 4.6 ms — which is why only CI caught it, and why the
+            # fix is a bound rather than a platform workaround.
+            #
+            # DETECTION TRADE, stated: input beyond the cap no longer gets the AST
+            # pass. That pass is documented above as "strictly additive — only
+            # adds findings the regex missed", so the regex sweep still runs on
+            # oversized input and `code_too_long` is still reported. Raising
+            # max_code_length deliberately re-enables AST analysis for larger
+            # input, at the caller's risk.
             ast_findings = _ast_escape_findings(code)
             if ast_findings:
                 for name, sev in ast_findings:
