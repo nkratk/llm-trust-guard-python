@@ -167,6 +167,10 @@ gate "G8 results doc present" bash -c '
 # ── G15: shipped documentation — README.md is part of the published
 # distribution and PyPI renders it on the project page. 0.21.8 shipped a README
 # describing its own security fix as "Unreleased".
+# ── Gate honesty: no CI step that cannot fail, and no gate missing from the
+# catalog humans read. Both were found by review twice; both are mechanical.
+gate "gate honesty (cannot-fail steps + catalog drift)" bash scripts/check-gate-honesty.sh
+
 gate "G15 shipped docs (README version claims)" bash scripts/check-shipped-docs.sh
 
 # ── G10: freshness — research re-check cadence not lapsed (date-only, no network).

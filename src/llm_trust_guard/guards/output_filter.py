@@ -70,7 +70,10 @@ class OutputFilterResult:
 LoggerFunc = Callable[[str, str], None]
 
 # Default no-op logger
-_noop_logger: LoggerFunc = lambda msg, level: None
+def _noop_logger(msg: str, level: str) -> None:
+    """Default logger: discards everything. A def rather than an assigned
+    lambda so it carries a real name in tracebacks and profiles."""
+    return None
 
 
 DEFAULT_PII_PATTERNS: List[PIIPattern] = [
@@ -533,7 +536,8 @@ class OutputFilter:
     def _build_scan_variants(self, text: str) -> list:
         """Generate de-obfuscated variants for re-scanning."""
         from urllib.parse import unquote
-        import binascii, base64
+        import binascii
+        import base64
 
         variants: set = set()
         stripped = re.sub(r"[\u200B-\u200F\u202A-\u202F\u2060\u180E\uFEFF\u00AD]", "", text)

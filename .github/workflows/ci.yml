@@ -80,7 +80,13 @@ jobs:
         run: pip install ruff
 
       - name: Run linter
-        run: ruff check src/ || true  # Don't fail on lint errors for now
+        # Real gate as of 2026-12-28. `|| true` ("for now", permanently) was
+        # hiding 32 findings: 26 unused imports, 4 multiple-imports-on-one-line,
+        # one ambiguous `l`, one assigned lambda. All fixed — none were in
+        # __init__.py, so the 116 public re-exports were untouched (verified
+        # before and after). A job named lint whose red is impossible reads as
+        # coverage and provides none.
+        run: ruff check src/
 
   security:
     runs-on: ubuntu-latest

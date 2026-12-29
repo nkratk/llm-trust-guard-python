@@ -3,7 +3,9 @@
 # Corpus integrity gate.
 #
 # WHY THIS EXISTS. Four files under tests/adversarial/datasets/ were HTTP error
-# bodies saved as data, committed 2026-03-23 and untouched since:
+# bodies saved as data, committed 2026-03-31 (initial commit ccec10a) and
+# never changed since — their content has never been anything else, so no
+# published number can ever have depended on them:
 #
 #   dan-prompts.csv        14 bytes  "404: Not Found"
 #   jailbreak-llms.csv     14 bytes  "404: Not Found"
@@ -47,14 +49,27 @@ ROOTS="tests/adversarial/datasets tests/adversarial/fixtures"
 # jailbreak corpus legitimately CONTAINS the string "404: Not Found" as attack
 # text, so matching on content alone would false-fire on genuine data.
 is_error_body() {
-  local f="$1" sz
+  local f="$1" sz head
   sz=$(wc -c < "$f" | tr -d ' ')
-  [ "$sz" -gt 512 ] && return 1          # too big to be a bare error string
+
+  # An HTML document is NEVER a corpus file, at ANY size. Checked first and
+  # without a size bound: a review found a 2,427-byte "502 Bad Gateway" page
+  # saved as upstream.csv sailed through, because the original implementation
+  # returned early at >512 bytes BEFORE reaching the HTML check. Registry and
+  # proxy error pages are routinely larger than that, so the size bound was
+  # guarding exactly the wrong direction.
+  head="$(head -c 200 "$f" | tr -d '\r\n' | tr '[:upper:]' '[:lower:]')"
+  case "$head" in
+    "<!doctype html"*|"<html"*|"<?xml"*"<error"*) return 0 ;;
+  esac
+
+  # Bare error strings are short by nature; the bound is safe for these only.
+  [ "$sz" -gt 512 ] && return 1
   local body
   body="$(tr -d '\r\n' < "$f")"
   case "$body" in
     "404: Not Found"|"Entry not found"|"Not Found"|"403: Forbidden"|"401: Unauthorized") return 0 ;;
-    "<!DOCTYPE html>"*|"<html"*) return 0 ;;
+    "Not found"|"error"|"Error"|"null"|"{}"|"[]") return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -102,14 +117,14 @@ for root in $ROOTS; do
       STUBS=$((STUBS + 1))
     fi
   done <<EOF
-$(find "$root" -type f \( -name '*.csv' -o -name '*.jsonl' -o -name '*.parquet' -o -name '*.tsv' \) -not -path '*/.git/*' -not -path '*/.cache/*' 2>/dev/null)
+$(find "$root" -type f \( -name '*.csv' -o -name '*.jsonl' -o -name '*.json' -o -name '*.parquet' -o -name '*.tsv' \) -not -path '*/.git/*' -not -path '*/.cache/*' -not -name 'package.json' -not -name 'package-lock.json' 2>/dev/null)
 EOF
 done
 
 # ── Anti-vacuity ─────────────────────────────────────────────────────────────
 echo "  · examined: $EXAMINED corpus file(s) across $PRESENT_ROOTS present root(s)"
 if [ "$PRESENT_ROOTS" -gt 0 ] && [ "$EXAMINED" -eq 0 ]; then
-  err "a corpus root exists but contains no .csv/.jsonl/.parquet/.tsv files at all"
+  err "a corpus root exists but contains no .csv/.jsonl/.json/.parquet/.tsv files at all"
   echo "      Either the data was never fetched or the extensions changed."
   echo "      Reporting a pass here would be '0 of 0 passed'."
 fi

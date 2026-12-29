@@ -544,7 +544,7 @@ class AutonomyEscalationGuard:
 
     def _get_capabilities_for_level(self, level: int) -> List[str]:
         levels = sorted(
-            [l for l in self._capability_levels if l <= level],
+            [lvl for lvl in self._capability_levels if lvl <= level],
             reverse=True,
         )
         if not levels:

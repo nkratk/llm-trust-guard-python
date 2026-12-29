@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 
@@ -274,7 +274,8 @@ class ToolResultGuard:
     def _build_scan_variants(self, text: str) -> list:
         """Generate de-obfuscated variants for re-scanning (ZWSP already stripped by caller)."""
         from urllib.parse import unquote
-        import binascii, base64
+        import binascii
+        import base64
 
         variants: set = set()
 

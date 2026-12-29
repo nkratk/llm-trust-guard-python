@@ -31,15 +31,13 @@ import json
 import re
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import (
     Any,
     Callable,
     Dict,
     List,
     Optional,
-    Sequence,
-    Union,
 )
 
 from llm_trust_guard import InputSanitizer, EncodingDetector, MemoryGuard

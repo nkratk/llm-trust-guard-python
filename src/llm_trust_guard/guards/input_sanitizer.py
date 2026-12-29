@@ -10,7 +10,7 @@ Port of the TypeScript InputSanitizer with 170+ patterns, 11 languages.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import List, Optional, Callable
 
 LoggerFn = Optional[Callable[[str, str], None]]

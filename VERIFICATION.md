@@ -39,8 +39,15 @@ Enforced in **two places**:
 | G7 | **CHANGELOG gate**: top version == `pyproject.toml` version | release is documented | **"consumers know what changed"** |
 | G8 | **Results gate**: `tests/adversarial/RESULTS-v<version>.md` exists | claims are published | **"publish the basis for claims"** |
 | G9 | **Patch coverage**: changed `src/` lines since last tag must be ≥80% covered (`diff-cover` on `coverage.xml`) | new code is *actually* tested | **"new changes should have test cases"** |
-| G10 | **Freshness cadence**: `freshness.json` `lastFullScan` / each `checkedAt` within `ttlDays` (180) — `scripts/check-freshness.py`, date-only/offline | staleness *blocks* a push | **"definitely verify freshness"** |
+| G10 | **Freshness cadence**: `freshness.json` `lastFullScan` / each `checkedAt` within its own `ttlDays` (global 180; 90 for the fast-moving topics), including a topic tracking the attack corpus itself — `scripts/check-freshness.py`, date-only/offline | staleness *blocks* a push | **"definitely verify freshness"** |
+| G1b | **Typecheck** (`mypy` over `src/` + `tests/probes/`) — added because the claim that Python needed no type checker was false: it covered wrong *arity* (which raises `TypeError`), while the December scar was wrong *order*, which is silent. Note the measured limit: a type checker cannot catch a swap of two same-typed parameters, so probe call sites additionally assert their payload was *detected* | reported numbers come from typechecked code | **"published figures are not guesses"** |
 | G11 | **README documents API changes**: `src/llm_trust_guard/__init__.py` exports changed since last tag ⇒ `README.md` changed too (override `ALLOW_NO_README_UPDATE=1`) | docs can't drift behind the public API | **"keep README current with new changes"** |
+| G12 | **README references the current RESULTS doc** | the published evidence link tracks the release | "claims are reproducible" |
+| G13 | **`__version__` matches `pyproject.toml`** | the installed package reports the version it is | "a stale copy cannot masquerade" |
+| G14 | **Publishing identity**: commits/pushes carry the maintainer's name and origin, with a push-range history scan | releases are attributable to a person, not a tool | "it ships under my account" |
+| G15 | **Shipped documentation**: no "Unreleased" marker in README, every `Fixed in vX.Y.Z` claim exists in the CHANGELOG, the newest matches the package version, link text agrees with its href, and every `[project.urls]` entry matches `git remote origin` | the file inside the wheel is not lying | "the page users land on from an advisory is correct" |
+| — | **Gate honesty** (`scripts/check-gate-honesty.sh`): no CI step suffixed `\|\| true` outside a dated allowlist, and every gate `verify.sh` runs appears in THIS table | the catalog cannot drift from the gates | "a green that was never evidence" |
+| — | **Corpus integrity** (`scripts/check-corpus-integrity.sh`): no corpus file is an HTTP error body or a stub, no corpus root is a symlink, denominator reported | detection claims rest on data that is actually data | "the corpus is real" |
 
 **Two standing regression tests run as part of G3** (no separate gate number — they're normal test files, automatically enforced whenever `pytest` runs):
 - `tests/test_redos_safety.py` — extracts every `re.compile(...)` pattern in `src/` and stress-tests each against a fixed adversarial seed corpus (scaling-ratio check, not a single absolute-time threshold — see the file's docstring for why), so a new catastrophic-backtracking regex fails the suite immediately instead of shipping and being found later by a manual sweep. Writing this test itself found two real bugs (`heuristic_analyzer.py`, `encoding_detector.py`) that earlier manual sweep rounds had missed.
@@ -78,8 +85,16 @@ port diverges from the npm verdicts.
 ```
 1. Change + tests.                    4. Write tests/adversarial/RESULTS-v<version>.md.
 2. RESEARCH_LOG.md entry if needed.   5. bash scripts/verify.sh   # green
-3. Bump pyproject version + CHANGELOG.6. git tag -a v<version> ; push main + tag.
+3. Bump pyproject version + CHANGELOG.6. bash scripts/release.sh  # NOT a hand-rolled tag
 ```
+
+**Step 6 is the whole release.** `scripts/release.sh` runs preflight, pushes,
+WAITS for CI, tags, cuts the release, then polls with a real `pip install` into a
+throwaway venv and probes the installed artifact before saying advisories may be
+published. This step previously read `git tag -a … ; push main + tag`, which is
+what happened during 0.21.7: tagged and released while the publish workflow
+failed, so it never reached PyPI. A green workflow conclusion is a proxy; an
+install is evidence.
 
 ## Overrides
 

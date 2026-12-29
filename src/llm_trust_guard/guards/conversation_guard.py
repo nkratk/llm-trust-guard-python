@@ -325,7 +325,8 @@ class ConversationGuard:
     def _preprocess_message(self, text: str) -> list:
         """Generate de-obfuscated variants for re-scanning."""
         from urllib.parse import unquote
-        import binascii, base64 as b64
+        import binascii
+        import base64 as b64
 
         variants = set()
         stripped = re.sub(r"[​-‏‪- ⁠᠎﻿­]", "", text)

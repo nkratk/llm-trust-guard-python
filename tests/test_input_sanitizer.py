@@ -364,7 +364,10 @@ class TestChatTemplateRoleTokens:
     The benign cases are not padding. The obvious implementation is a bare
     `<\\|[a-z_]+\\|>`, which matches ordinary prose containing pipes and would move
     the WildChat false-positive baseline. Enumerating the token names keeps the
-    measured FPR at 494/10,000 — confirmed unchanged after this pattern landed.
+    FPR evidence stated precisely: the 10,000-prompt WildChat fixture contains
+    ZERO rows with any of these tokens, so they cannot false-positive on it and
+    the 494/10,000 baseline could not have moved either way. Gate sensitivity was
+    shown separately — a careless pattern drives the count to 510 and fails.
     """
 
     @pytest.mark.parametrize(

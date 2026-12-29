@@ -22,8 +22,8 @@ import hmac
 import os
 import re
 import time
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Literal, Optional, Set, Tuple, Union
+from dataclasses import dataclass
+from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 
 @dataclass
@@ -534,7 +534,8 @@ class MemoryGuard:
     def _preprocess_content(self, text: str) -> list:
         """Generate de-obfuscated variants for re-scanning."""
         from urllib.parse import unquote
-        import binascii, base64
+        import binascii
+        import base64
 
         variants: set = set()
         # ZWSP / bidi strip

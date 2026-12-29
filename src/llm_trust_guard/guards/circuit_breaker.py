@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Generic, List, Literal, Optional, TypeVar
+from typing import Callable, Dict, List, Literal, Optional, TypeVar
 
 CircuitState = Literal["closed", "open", "half-open"]
 
