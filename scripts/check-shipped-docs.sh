@@ -166,8 +166,36 @@ EOF
   [ "$URLS_CHECKED" -gt 0 ] && [ "$FAIL" = "0" ] && ok "all $URLS_CHECKED project URL(s) point at $ORIGIN"
 fi
 
+# ── Published claims must name the file that enforces them ───────────────────
+# The class G15 could not see: this README advertised a "WildChat FPR gate ...
+# (locked, unchanged)" when no fixture, baseline or test existed here, and the
+# Giskard/Compass figures are produced only by a test CI does not run. Both are
+# claims about ENFORCEMENT; G15 only ever validated claims about VERSIONS.
+#
+# Skipped in --root mode: the manifest and the gated test files are repo
+# artifacts, not sdist contents.
+CLAIMS_CHECKED=0
+if [ -n "$ROOT" ]; then
+  echo "  · published-claims: not applicable to an extracted artifact"
+elif [ ! -f published-claims.json ]; then
+  echo "  · no published-claims.json — skipping claim/enforcement cross-check"
+else
+  while IFS= read -r l; do
+    [ -z "$l" ] && continue
+    case "$l" in
+      COUNT\|*) CLAIMS_CHECKED="${l#COUNT|}" ;;
+      ERR\|*)   err "${l#ERR|}" ;;
+      *)        echo "      $l" ;;
+    esac
+  done <<CLAIMS
+$("${PYTHON:-python3}" scripts/check-published-claims.py 2>&1)
+CLAIMS
+  UNGATED="$("${PYTHON:-python3}" -c "import json;print(sum(1 for c in json.load(open('published-claims.json'))['claims'] if c.get('kind')=='enforced' and c.get('gated') is not True))" 2>/dev/null || echo 0)"
+  [ "${UNGATED:-0}" -gt 0 ] && echo "      · $UNGATED claim(s) declared gated=false — stated, not hidden"
+fi
+
 # ── Anti-vacuity: report the denominator. "0 of 0 passed" is not a pass. ─────
-echo "  · examined: 1 README, $CHECKED version claim(s), $LINKS_CHECKED file-named link(s), $URLS_CHECKED project URL(s)"
+echo "  · examined: 1 README, $CHECKED version claim(s), $LINKS_CHECKED file-named link(s), $URLS_CHECKED project URL(s), $CLAIMS_CHECKED published claim(s)"
 [ -s README.md ] || { echo "  ✗ README.md is empty or missing — this gate examined nothing"; exit 1; }
 
 exit $FAIL

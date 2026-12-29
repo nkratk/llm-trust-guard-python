@@ -1,0 +1,61 @@
+{
+  "note": "Binds every enforcement claim and published figure in README.md to the file that actually enforces it, and records whether that file is in the GATED test run. Checked by scripts/check-shipped-docs.sh (gate G15). WHY: this README advertised a 'WildChat FPR gate: 494/10,000 = 4.94% (locked, unchanged)' when no fixture, baseline or test existed in this repository — 'locked' asserts a regression gate and there was none. Separately, the Giskard/Compass figures are produced only by a test CI does not run. G15 validated version claims, not gate claims, and nothing validated the second class at all.",
+  "rules": [
+    "Every entry's `pattern` must still appear in README.md — a dead entry fails, so the manifest cannot rot while looking maintained.",
+    "Every README hit on the enforcement vocabulary must be covered by an entry — so a new unbacked claim cannot be added silently.",
+    "kind=enforced requires `enforcedBy` to name an existing file.",
+    "kind=prose is for vocabulary matches that are NOT enforcement claims; it needs a reason, so the escape hatch stays visible.",
+    "gated=false is allowed and sometimes correct, but it must be STATED. In this repo CI runs `pytest tests/ --ignore=tests/adversarial`, so anything under tests/adversarial is NOT gated except test_adversarial_benchmark.py, which verify.sh runs explicitly as G5."
+  ],
+  "vocabulary": [
+    "regression gate",
+    "FPR gate",
+    "locked",
+    "ratchet",
+    "enforced",
+    "pinned",
+    "gated"
+  ],
+  "claims": [
+    {
+      "pattern": "measured on the npm sibling, not gated here",
+      "kind": "prose",
+      "reason": "This is the CORRECTED form of the claim that motivated this manifest. It previously read 'WildChat FPR gate: 494/10,000 = 4.94% (locked, unchanged)', asserting a regression gate that has never existed in this repository — there is no WildChat fixture, baseline or test here. It is now explicitly marked as not gated, which is the honest statement, so it needs no enforcedBy."
+    },
+    {
+      "pattern": "Attack detection on prior-published corpora",
+      "kind": "enforced",
+      "enforcedBy": "tests/adversarial/test_real_dataset_benchmark.py",
+      "gated": false,
+      "note": "THE SECOND MOTIVATING CASE, recorded rather than hidden. The Giskard n=35 80.00% and Compass CTF n=11 9.09% figures are produced ONLY by this test, and CI runs `pytest tests/ --ignore=tests/adversarial`, so a regression in them would ship green. Until 2026-12-28 it was worse: the corpus was reached through an absolute-path symlink, so the test skipped on every machine but one. The data is now vendored (115 KB, MIT) and the figures reproduce on any clone — but reproducible is not the same as gated, and this entry exists so that distinction cannot be forgotten."
+    },
+    {
+      "pattern": "ratchets against `tests/redos_anchored_baseline.json`",
+      "kind": "enforced",
+      "enforcedBy": "tests/test_redos_safety.py",
+      "gated": true,
+      "note": "In the gated set: tests/test_redos_safety.py sits outside tests/adversarial, so CI runs it. Known debt is ratcheted per interpreter; an unknown flagged pattern fails."
+    },
+    {
+      "pattern": "carries a pinned sensitivity control",
+      "kind": "enforced",
+      "enforcedBy": "tests/test_redos_safety.py",
+      "gated": true,
+      "note": "The canary: a deliberately vulnerable pattern the sweep must still flag, so a sweep that stopped detecting anything cannot look perfect."
+    },
+    {
+      "pattern": "the adversarial recall ratchet (G5) holds",
+      "kind": "enforced",
+      "enforcedBy": "tests/adversarial/test_adversarial_benchmark.py",
+      "gated": true,
+      "note": "The one file under tests/adversarial that IS gated: CI --ignore's that directory, but verify.sh invokes this file explicitly as G5. The baseline is tests/adversarial/recall-baseline.json, locked at v0.10.2 — the fossilization of that baseline is tracked by the 'Attack corpus / executable test vectors' topic in freshness.json, not here."
+    },
+    {
+      "pattern": "enforced by CI and the pre-push hook",
+      "kind": "enforced",
+      "enforcedBy": "tests/test_redos_safety.py",
+      "gated": true,
+      "note": "The ReDoS sweep. Outside tests/adversarial, so CI runs it, and verify.sh runs it pre-push — both halves of this claim are true, which is why it needs an entry rather than a correction."
+    }
+  ]
+}
