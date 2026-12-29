@@ -95,6 +95,14 @@ testpaths = ["tests"]
 # remove one without the other, the setting alone can silently stop working.
 pythonpath = ["src"]
 
+[tool.ruff]
+# target-version pinned to the package's actual floor (requires-python >=3.9).
+# Without it ruff infers a target and its rule selection drifts with the
+# installed version — the drift that produced 2,062 errors on CI from an
+# unpinned install while the validated version was clean.
+target-version = "py39"
+line-length = 120
+
 [tool.mypy]
 # WHY THIS EXISTS. The claim that this repo needed no type checker was FALSE.
 # It rested on wrong-arity calls raising TypeError, but the December scar was

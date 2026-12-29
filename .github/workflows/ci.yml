@@ -82,7 +82,17 @@ jobs:
           python-version: "3.11"
 
       - name: Install linting tools
-        run: pip install ruff
+        # PINNED. An unpinned linter means any upstream release can red the
+        # build with no code change — which is exactly what happened the first
+        # time this job was made real: CI installed ruff 0.17.8 and reported
+        # 2,062 errors where the locally-validated 0.15.8 is clean. Most were
+        # PEP 585 modernizations (List[str] -> list[str]) that are DEFAULT-ON in
+        # 0.17 and absent in 0.15 — and applying them blindly would risk this
+        # package's Python 3.9 floor, where subscripted builtins in evaluated
+        # annotations are not available without `from __future__ import
+        # annotations`. The gate is only honest if CI runs the version the fix
+        # was validated against. Bump deliberately, with the findings reviewed.
+        run: pip install ruff==0.15.8
 
       - name: Run linter
         # Real gate as of 2026-12-28. `|| true` ("for now", permanently) was
