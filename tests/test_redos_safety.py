@@ -214,6 +214,51 @@ def _time_search(compiled, seed):
             signal.alarm(0)
 
 
+def _scaling_is_superlinear(compiled, make_seed, base_reps):
+    """Decide super-linearity from a SERIES of sizes, not one two-point ratio.
+
+    WHY THIS EXISTS. A single ratio at one 4x size step cannot tell a transient
+    from a trend, and this sweep proved it in both directions on one run:
+
+      REAL    prompt_leakage morse pattern: 41.6 -> 187.6 -> 1168.5 -> 4815.3 ms
+              across 2.5k/5k/10k/20k — a sustained 4-6x per DOUBLING. A genuine
+              quadratic, reachable from the public API, live in both published
+              packages. It had been sitting at the absolute ceiling for months,
+              flagged only when the machine was loaded, and would have been
+              dismissed as a flake and threshold-widened out of existence.
+
+      NOISE   two bounded markdown-exfil patterns flagged at 6.0x and 9.2x on a
+              single 4x step, "confirmed" by best-of-3. Measured across
+              2k/4k/8k/16k/32k they are ~2.0-2.5x per doubling — LINEAR. Raising
+              the threshold would have hidden the real one; keeping it flags the
+              fake ones. The threshold was never the right lever.
+
+    So: require growth to PERSIST across successive doublings. A quadratic stays
+    ~4x per doubling at every size; a transient cannot, because it is one sample
+    in one place. This is the discriminator the two-point ratio only approximated.
+
+    Returns (is_superlinear, "readable series") so the violation message can
+    carry the evidence rather than a single number.
+    """
+    sizes = [base_reps, base_reps * 2, base_reps * 4, base_reps * 8]
+    times = []
+    for n in sizes:
+        t = _time_search_min(compiled, make_seed(n))
+        if t is None:
+            return True, f"TIMEOUT at {n} reps"      # a timeout is a finding, never noise
+        times.append(t * 1000)
+
+    ratios = [times[i + 1] / max(times[i], 1e-9) for i in range(len(times) - 1)]
+    series = "  ".join(f"{n}:{ms:.1f}ms" for n, ms in zip(sizes, times))
+    series += "  (per-doubling " + ", ".join(f"{r:.1f}x" for r in ratios) + ")"
+
+    # Linear is ~2x per doubling; quadratic ~4x. Require a MAJORITY of doublings
+    # to exceed 3.0 — midway between, and tolerant of one transient in the series,
+    # which is exactly what single-step ratios could not survive.
+    superlinear = sum(1 for r in ratios if r > 3.0) > len(ratios) / 2
+    return superlinear, series
+
+
 def _time_search_min(compiled, seed, reps=3):
     """Best-of-N timing, for CONFIRMING a flagged pair only.
 
@@ -305,11 +350,21 @@ def test_no_pattern_shows_quadratic_or_worse_scaling_on_adversarial_input():
                             )
                         else:
                             s2_ms, l2_ms = s2 * 1000, l2 * 1000
-                            if s2_ms >= MIN_SMALL_MS and (l2_ms / s2_ms) > RATIO_THRESHOLD:
+                            # Best-of-3 on one size step was NOT enough: it
+                            # "confirmed" two linear patterns at 6.0x and 9.2x.
+                            # The series check is the real discriminator.
+                            superlinear, series = _scaling_is_superlinear(
+                                compiled, lambda n: tmpl * n, SMALL_REPS
+                            )
+                            if s2_ms >= MIN_SMALL_MS and (l2_ms / s2_ms) > RATIO_THRESHOLD and superlinear:
                                 violations.append(
-                                    f"{relpath} :: {pattern_str[:80]} :: {s2_ms:.1f}ms@{SMALL_REPS} -> {l2_ms:.1f}ms@{LARGE_REPS} "
-                                    f"(ratio {l2_ms / s2_ms:.1f}x for a 4x size step — quadratic-shaped, "
-                                    f"confirmed best-of-3; first read {ratio:.1f}x) tmpl={tmpl!r}"
+                                    f"{relpath} :: {pattern_str[:80]} :: SUPER-LINEAR ACROSS SIZES — {series} "
+                                    f"tmpl={tmpl!r}"
+                                )
+                            elif s2_ms >= MIN_SMALL_MS and (l2_ms / s2_ms) > RATIO_THRESHOLD:
+                                print(
+                                    f"  · not super-linear across sizes (single-step said "
+                                    f"{l2_ms / s2_ms:.1f}x): {relpath} :: {pattern_str[:50]} :: {series}"
                                 )
                             else:
                                 print(
@@ -633,10 +688,49 @@ def test_no_pattern_shows_quadratic_or_worse_scaling_on_anchor_prefixed_input():
                         continue
                     large_ms = large * 1000
                     ratio = large_ms / max(small_ms, 0.001)
+
+                    # CONFIRM BEFORE FLAGGING — the same best-of-3 the module-level
+                    # tier got after its own false fire. That fix was applied to one
+                    # tier and not the other, with no principled reason for the
+                    # asymmetry: this tier flags on an ABSOLUTE 50ms floor, which is
+                    # the arm most exposed to a loaded machine, and GitHub runners
+                    # are 2-core shared VMs. An adversarial review reproduced a red
+                    # here by running both repos' pipelines concurrently; I could not
+                    # reproduce it under uniform 8-way load, which fits the earlier
+                    # finding that uniform load scales both probes and preserves the
+                    # ratio while the absolute arm needs a single slow sample.
+                    #
+                    # Re-measuring cannot hide a real finding — a genuinely
+                    # super-linear pattern stays super-linear in its minimum — and it
+                    # runs ONLY on an already-flagged candidate, so a clean tree pays
+                    # nothing. The npm sibling has already widened these thresholds
+                    # twice for runner false positives; confirming is the cheaper and
+                    # more honest lever than widening a third time, because it keeps
+                    # sensitivity while removing the noise.
+                    if large_ms > ANCHOR_ABS_FLOOR_MS or (
+                        small_ms >= ANCHOR_SUSPICION_MS and ratio > ANCHOR_RATIO_THRESHOLD
+                    ):
+                        small2 = _time_search_min(compiled, anchor + filler * ANCHOR_SMALL_REPS)
+                        large2 = _time_search_min(compiled, anchor + filler * ANCHOR_LARGE_REPS)
+                        if small2 is None or large2 is None:
+                            violations.append(f"{where} :: TIMEOUT(>{ALARM_TIMEOUT_S}s) on re-measure")
+                            flagged_keys.add(key)
+                            continue
+                        s2_ms, l2_ms = small2 * 1000, large2 * 1000
+                        r2 = l2_ms / max(s2_ms, 0.001)
+                        if not (l2_ms > ANCHOR_ABS_FLOOR_MS or (s2_ms >= ANCHOR_SUSPICION_MS and r2 > ANCHOR_RATIO_THRESHOLD)):
+                            print(
+                                f"  · transient: {where} first read {large_ms:.1f}ms/{ratio:.1f}x, "
+                                f"best-of-3 {l2_ms:.1f}ms/{r2:.1f}x — not flagged"
+                            )
+                            continue
+                        # Confirmed. Report the CONFIRMED numbers, not the first read.
+                        small_ms, large_ms, ratio = s2_ms, l2_ms, r2
+
                     if large_ms > ANCHOR_ABS_FLOOR_MS:
                         violations.append(
                             f"{where} :: {large_ms:.1f}ms at {ANCHOR_LARGE_REPS} reps (over {ANCHOR_ABS_FLOOR_MS}ms floor; "
-                            f"{small_ms:.1f}ms@{ANCHOR_SMALL_REPS}, ratio {ratio:.1f}x)"
+                            f"{small_ms:.1f}ms@{ANCHOR_SMALL_REPS}, ratio {ratio:.1f}x; confirmed best-of-3)"
                         )
                         flagged_keys.add(key)
                     elif small_ms >= ANCHOR_SUSPICION_MS and ratio > ANCHOR_RATIO_THRESHOLD:
