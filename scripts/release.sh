@@ -65,6 +65,16 @@ bash scripts/verify.sh >/tmp/release-verify.log 2>&1 \
   || die "verify.sh failed — see /tmp/release-verify.log. This includes G15, which catches a README describing its own fix as Unreleased, and the import-provenance test, which catches a stale install shadowing src/."
 ok "all gates pass (verify.sh)"
 
+# THE ARTIFACT, not the worktree. Everything above this line inspects the source
+# tree; what reaches the outside world is the built package, and defects have
+# reached consumers through exactly that gap — a README inside the tarball saying
+# "Unreleased" about its own fix, `Typing :: Typed` with no py.typed marker,
+# project URLs that 404. Those are invisible to source-level gates no matter how
+# many we add. Runs BEFORE the push, because the push is what makes a security
+# fix public.
+bash scripts/check-artifact.sh || die "the artifact that would ship failed inspection. Nothing has been pushed."
+ok "the built artifact is installable and self-consistent"
+
 # ── 2. push, then WAIT for CI ────────────────────────────────────────────────
 # The push is what makes a security fix public. Do not tag until the interpreters
 # CI covers — which are not the one on this machine — have agreed. CI is also the

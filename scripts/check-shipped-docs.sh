@@ -17,7 +17,26 @@
 #   2. Every version string the README claims a fix "in" must exist in the
 #      CHANGELOG, and the newest one must be the version being published.
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel)"
+# --root <dir>: check the docs in an EXTRACTED ARTIFACT instead of the worktree.
+#
+# This matters because the two can differ, and the difference is what ships. The
+# "Unreleased" README defect reached the registry precisely because the README
+# that was checked and the README inside the tarball were not the same file at
+# the same moment. scripts/check-artifact.sh calls this with --root so the
+# assertions run against what a consumer actually downloads — rule 5, extend the
+# existing check rather than writing a second one that drifts from it.
+#
+# In an extracted artifact there is no git, so the project-URL check needs the
+# expected origin supplied via EXPECTED_ORIGIN.
+ROOT=""
+if [ "${1:-}" = "--root" ]; then
+  ROOT="${2:?--root needs a directory}"
+  [ -d "$ROOT" ] || { echo "  ✗ --root $ROOT is not a directory"; exit 1; }
+  cd "$ROOT"
+  echo "  · checking the EXTRACTED ARTIFACT at $ROOT (not the worktree)"
+else
+  cd "$(git rev-parse --show-toplevel)"
+fi
 
 # ── Environment assertion ────────────────────────────────────────────────────
 # A gate that cannot run must say so loudly, never pass quietly. The npm
@@ -130,7 +149,7 @@ EOF
 # deterministic. A network check would be slower, flakier, and would still pass
 # on a URL that resolves to somebody else's repository.
 URLS_CHECKED=0
-ORIGIN="$(git remote get-url origin 2>/dev/null | sed -E 's#(\.git)?$##; s#^git@github\.com:#https://github.com/#')"
+ORIGIN="${EXPECTED_ORIGIN:-$(git remote get-url origin 2>/dev/null | sed -E 's#(\.git)?$##; s#^git@github\.com:#https://github.com/#')}"
 if [ -z "$ORIGIN" ]; then
   echo "  · no git remote 'origin' — skipping project-URL check"
 else

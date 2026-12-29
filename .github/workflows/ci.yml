@@ -126,8 +126,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]" ruff diff-cover
 
-      - name: Run verification pipeline (G1–G9)
+      - name: Run verification pipeline (all gates)
         run: bash scripts/verify.sh
 
   # Publishing is handled by release.yml (triggered on GitHub Release)
   # Uses PyPI Trusted Publishing (OIDC) — no token required
+
+      # The ARTIFACT, not the worktree. Every gate above inspects source; what
+      # reaches consumers is the built package, and three defects reached them
+      # through that gap (shipped README saying "Unreleased", Typing::Typed with
+      # no py.typed, 404ing project URLs). Runs here as well as in release.sh so
+      # it stays watched on every push and cannot rot until release day.
+      - name: Inspect the artifact that would ship
+        run: bash scripts/check-artifact.sh

@@ -59,13 +59,24 @@ Issues = "https://github.com/nkratk/llm-trust-guard-python/issues"
 Changelog = "https://github.com/nkratk/llm-trust-guard-python/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0", "pytest-cov", "mypy>=1.0"]
+dev = ["pytest>=7.0", "pytest-cov", "mypy>=1.0", "build>=1.0"]  # build: scripts/check-artifact.sh inspects the real wheel/sdist
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/llm_trust_guard"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["tests/adversarial"]
+# Both patterns are required, and the second one is not redundant.
+#
+# `exclude = ["tests/adversarial"]` alone correctly dropped the RESULTS docs and
+# test modules, but NOT the vendored corpus — because .gitignore now carries
+# negated (`!`) whitelist entries for those four CSVs, and hatchling treats an
+# explicitly un-ignored file as force-included, overriding a directory exclude.
+# The result was 7 corpus files (476KB) in the sdist that nothing should ship.
+#
+# Caught by scripts/check-artifact.sh on its first run, before publication —
+# which is the entire argument for asserting the artifact rather than the
+# worktree. Verified by listing the built sdist, not by trusting this comment.
+exclude = ["tests/adversarial", "tests/adversarial/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
