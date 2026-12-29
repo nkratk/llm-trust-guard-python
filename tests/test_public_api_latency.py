@@ -52,40 +52,52 @@ from llm_trust_guard.guards.multimodal_guard import MultiModalContent as _MMCont
 # quadratic here is already unusable there — the extrapolation is the point, and
 # testing at 100,000 directly would make this gate too slow for the gated suite.
 SIZE = 20_000
-BUDGET_S = 1.0
 SAMPLES = 3
 
-# PER-GUARD EXCEPTIONS — measured, dated, and visible. Not a silent widening.
+# PER-GUARD BUDGETS — derived from each guard's own measured worst case x4.
 #
-# ExternalDataGuard: 1,534 ms at 20,000 chars of "![" repeated. Measured across
-# 5k/10k/20k/40k it is LINEAR (2.4x, 2.1x, 2.2x per doubling) — so it is not a
-# ReDoS and the scaling sweep would never flag it. It is a large CONSTANT: at the
-# 100,000-char default cap a single synchronous call costs roughly 8.5 seconds,
-# which is a real availability concern for a guard that inspects untrusted input.
+# THE FIRST DESIGN WAS WRONG AND CI CAUGHT IT. A single 1,000 ms budget was set
+# by comparing against the BUG (4,814 ms) without checking headroom above
+# LEGITIMATE calls. Measured locally, the margins were:
+#     ExternalDataGuard/markdown_open  1,483 ms vs 2,000 ms budget -> 1.3x
+#     InputSanitizer/alpha               692 ms vs 1,000 ms        -> 1.4x
+#     ToolResultGuard/markdown_open      630 ms vs 1,000 ms        -> 1.6x
+# A 2-core GitHub runner is comfortably 1.5-2x slower than this machine, so those
+# would red on correct code — a gate that false-fires on legitimate work gets
+# bypassed and takes its real findings with it (rule 7). test (3.10) failed on
+# the first CI run for exactly this reason.
 #
-# Recorded here rather than fixed in the same change as a security patch, and
-# rather than dissolved by raising BUDGET_S for everyone — which would have hidden
-# it and every future instance. The gate stays green and the number stays in
-# front of whoever reads this file. Tracked for a follow-up; the fix is a
-# profiling job, not a regex rewrite.
+# Per-guard is the right shape because the legitimate costs span 0-1,449 ms — two
+# orders of magnitude — so no single number can sit comfortably above all of them
+# and below a regression. Each budget is 4x that guard's measured worst case
+# (floor 250 ms), which gives 4x runner slack while still catching the class this
+# gate exists for: PromptLeakageGuard's normal worst is 52 ms, so 250 ms leaves
+# a 4.8x slack AND catches the 4,814 ms morse bug with a 19x margin.
+#
+# Measured 2026-12-29, best-of-3, 20,000-char hostile seeds, LATENCY_FULL=1.
+# Re-derive with the snippet in the commit message if guards get slower; do not
+# nudge a number to make a red go away without re-measuring.
 GUARD_BUDGET_S: Dict[str, float] = {
-    "ExternalDataGuard": 2.0,   # measured 1.534s @20k on 2026-12-29; linear, large constant
+    "ExternalDataGuard": 5.8,    # worst 1449 ms — LINEAR but a large constant; ~8.5s at the 100k cap
+    "InputSanitizer": 2.9,       # worst  732 ms
+    "ToolResultGuard": 2.6,      # worst  652 ms
+    "MultiModalGuard": 0.6,      # worst  138 ms
+    "MemoryGuard": 0.5,          # worst  136 ms
+    "OutputFilter": 0.3,         # worst   73 ms
 }
+# Everything else sits under 60 ms and uses DEFAULT_BUDGET_S.
+DEFAULT_BUDGET_S = 0.25
 
 # TIER SPLIT — rule 6 (budget), measured not guessed.
 #
-# All 12 seeds x 14 guards x best-of-3 = 504 guard invocations at 20,000 chars,
-# which cost ~43s standalone and pushed scripts/verify.sh past 4 minutes against
-# the doctrine's own 5-minute pre-push budget. A pre-push gate that takes four
-# minutes gets --no-verify'd, and a gate that is routinely bypassed is not a gate.
-#
-# So the DEFAULT run uses a 4-seed core — the shapes that have actually broken
-# something in this codebase — at FULL size, because shrinking the input would
-# weaken exactly the signal this gate exists for. CI sets LATENCY_FULL=1 for all
+# All 12 seeds x 14 guards x best-of-3 = 504 invocations cost ~43s and pushed
+# scripts/verify.sh to 248s against a 300s pre-push budget. A pre-push gate that
+# takes four minutes gets --no-verify'd, and a bypassed gate is not a gate. The
+# DEFAULT run uses a 4-seed core at FULL size — shrinking the input would weaken
+# exactly the signal this gate exists for — and CI sets LATENCY_FULL=1 for all
 # 12. The core set alone still catches the morse class on 'dots'.
 CORE_SEEDS = ("dots", "spaces", "markdown_open", "anchored_morse")
 FULL = bool(os.environ.get("LATENCY_FULL"))
-
 
 # Pathological seeds. Each is a shape that has historically broken something in
 # this codebase or its sibling, not a random string.
@@ -161,7 +173,7 @@ def _best_of(fn: Callable[[], object], samples: int = SAMPLES) -> Tuple[float, o
 )
 def test_public_entry_point_is_bounded_on_hostile_input(guard, invoke, seed_name, seed) -> None:
     elapsed, result = _best_of(lambda: invoke(seed))
-    budget = GUARD_BUDGET_S.get(guard, BUDGET_S)
+    budget = GUARD_BUDGET_S.get(guard, DEFAULT_BUDGET_S)
     assert result is not None, f"{guard}.{seed_name} returned None — the call did not complete usefully"
     assert elapsed < budget, (
         f"{guard} took {elapsed * 1000:.0f}ms on {len(seed)} chars of '{seed_name}' "
@@ -187,7 +199,7 @@ def test_the_gate_examines_a_nonzero_denominator() -> None:
     )
     assert len(_CASES) == guards * seeds
     print(f"\n  · latency budget: {guards} guards x {seeds} hostile seeds = {len(_CASES)} calls "
-          f"at {SIZE:,} chars, budget {BUDGET_S}s best-of-{SAMPLES} "
+          f"at {SIZE:,} chars, per-guard budgets {DEFAULT_BUDGET_S}s-{max(GUARD_BUDGET_S.values())}s best-of-{SAMPLES} "
           f"[{'FULL' if FULL else 'core'} seed set]")
 
 
