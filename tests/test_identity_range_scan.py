@@ -61,9 +61,19 @@ def _scratch_repo(name: str, email: str, when: str) -> Tuple[pathlib.Path, str]:
 
 def _run_scan(cwd: pathlib.Path, sha: str, remote_url: str) -> Tuple[int, str]:
     ref_line = f"refs/heads/main {sha} refs/heads/main {ZERO}\n"
+    # CI MUST be unset. check-identity.sh short-circuits with `exit 0` when CI is
+    # set — a runner has no identity to attribute — so with CI present this
+    # control would pass a known-bad commit and the test would FAIL on every
+    # runner. Verified: the same bad commit exits 1 without CI and 0 with
+    # CI=true. This test exercises the SCRIPT'S SCANNING LOGIC, not the ambient
+    # environment, so the environment must not answer for it.
+    #
+    # Note what the short-circuit also means: the range scan does not run in CI at
+    # all; server-side author verification is tracked separately (T033).
+    env = {k: v for k, v in os.environ.items() if k not in ("CI", "GITHUB_ACTIONS")}
     p = subprocess.run(
         ["bash", str(SCRIPT), "--push-range", "origin", remote_url],
-        cwd=cwd, input=ref_line, capture_output=True, text=True,
+        cwd=cwd, input=ref_line, capture_output=True, text=True, env=env,
     )
     return p.returncode, p.stdout + p.stderr
 

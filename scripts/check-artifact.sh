@@ -41,6 +41,7 @@ ok()  { printf '  ✓ %s\n' "$*"; }
 
 REPO_VERSION="$(grep -m1 -oE '^version = "[0-9.]+"' pyproject.toml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
 ORIGIN="$(git remote get-url origin 2>/dev/null | sed -E 's#(\.git)?$##; s#^git@github\.com:#https://github.com/#')"
+case "$ORIGIN" in *github.com*) ;; *) ORIGIN="" ;; esac   # a local/mirror clone cannot answer the URL question
 CLAIMS_TYPED=0
 grep -q '"Typing :: Typed"' pyproject.toml && CLAIMS_TYPED=1
 

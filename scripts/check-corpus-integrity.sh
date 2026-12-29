@@ -82,6 +82,7 @@ MIN_DATA_BYTES=64
 
 EXAMINED=0
 STUBS=0
+POINTERS=0
 PRESENT_ROOTS=0
 
 for root in $ROOTS; do
@@ -109,6 +110,20 @@ for root in $ROOTS; do
     [ -z "$f" ] && continue
     EXAMINED=$((EXAMINED + 1))
     sz=$(wc -c < "$f" | tr -d ' ')
+    # An unresolved Git LFS pointer is NOT data. Reporting it as "contains
+    # plausible data" was a false green found by cloning this repo fresh: the
+    # 10,000-prompt WildChat fixture is a 132-byte pointer until `git lfs pull`,
+    # and 132 > the stub floor, so the gate certified a stub as a corpus. That is
+    # this gate's own stated failure mode, committed by this gate.
+    #
+    # Not an error: a non-LFS clone is legitimate and common. It is reported
+    # separately and excluded from the "plausible data" count, so the denominator
+    # never overstates what was actually inspected.
+    if head -c 50 "$f" 2>/dev/null | grep -q '^version https://git-lfs'; then
+      POINTERS=$((POINTERS + 1))
+      echo "  · $f is an UNRESOLVED Git LFS pointer (${sz}B) — not inspected as data; run 'git lfs pull'"
+      continue
+    fi
     if is_error_body "$f"; then
       err "$f is an HTTP error body, not data (${sz}B: \"$(tr -d '\r\n' < "$f" | cut -c1-40)\")"
       STUBS=$((STUBS + 1))
@@ -122,13 +137,15 @@ EOF
 done
 
 # ── Anti-vacuity ─────────────────────────────────────────────────────────────
-echo "  · examined: $EXAMINED corpus file(s) across $PRESENT_ROOTS present root(s)"
+echo "  · examined: $EXAMINED corpus file(s) across $PRESENT_ROOTS present root(s)$([ "$POINTERS" -gt 0 ] && echo ", of which $POINTERS unresolved LFS pointer(s) NOT inspected")"
 if [ "$PRESENT_ROOTS" -gt 0 ] && [ "$EXAMINED" -eq 0 ]; then
   err "a corpus root exists but contains no .csv/.jsonl/.json/.parquet/.tsv files at all"
   echo "      Either the data was never fetched or the extensions changed."
   echo "      Reporting a pass here would be '0 of 0 passed'."
 fi
-[ "$FAIL" = "0" ] && [ "$EXAMINED" -gt 0 ] && ok "all $EXAMINED corpus file(s) contain plausible data"
+REAL=$((EXAMINED - POINTERS))
+[ "$FAIL" = "0" ] && [ "$REAL" -gt 0 ] && ok "all $REAL inspected corpus file(s) contain plausible data"
+[ "$FAIL" = "0" ] && [ "$REAL" -eq 0 ] && [ "$POINTERS" -gt 0 ] && echo "  · nothing inspected as data — every candidate is an unresolved LFS pointer"
 [ "$STUBS" -gt 0 ] && {
   echo
   echo "      $STUBS unusable file(s). These make the corpus look broader than it is."

@@ -150,8 +150,23 @@ EOF
 # on a URL that resolves to somebody else's repository.
 URLS_CHECKED=0
 ORIGIN="${EXPECTED_ORIGIN:-$(git remote get-url origin 2>/dev/null | sed -E 's#(\.git)?$##; s#^git@github\.com:#https://github.com/#')}"
+case "$ORIGIN" in
+  *github.com*) ;;
+  *)
+    # Not a GitHub remote: a local-path clone, a mirror, or an SSH host alias.
+    # Skip loudly rather than fail. Found by cloning this repo from a local path,
+    # where origin is a filesystem path and every shipped URL was reported wrong
+    # — five confident ✗ lines about URLs that are in fact correct. A gate that
+    # red-lines a legitimate clone gets bypassed, and its real findings with it
+    # (rule 7). The question it asks — "do the shipped URLs point at this
+    # project's own repository?" — simply cannot be answered without a
+    # meaningful origin.
+    [ -n "$ORIGIN" ] && echo "  · origin is not a GitHub remote ($ORIGIN) — cannot judge shipped URLs, skipping"
+    ORIGIN=""
+    ;;
+esac
 if [ -z "$ORIGIN" ]; then
-  echo "  · no git remote 'origin' — skipping project-URL check"
+  echo "  · no usable git remote 'origin' — skipping project-URL check"
 else
   while IFS= read -r u; do
     [ -z "$u" ] && continue
