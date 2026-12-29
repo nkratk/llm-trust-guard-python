@@ -51,6 +51,11 @@ jobs:
         run: mypy
 
       - name: Run tests
+        # LATENCY_FULL: all 12 hostile seeds in the public-API latency gate.
+        # The default is a 4-seed core so scripts/verify.sh stays inside the
+        # 5-minute pre-push budget (rule 6); CI has minutes, so it runs the lot.
+        env:
+          LATENCY_FULL: "1"
         run: pytest tests/ --ignore=tests/adversarial -v
 
       - name: Run tests with coverage
